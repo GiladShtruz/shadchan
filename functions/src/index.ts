@@ -63,7 +63,6 @@ import {
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { isSupportAdminEmail, writeAdminStats } from './admin_stats';
-import { sendDueReminders } from './reminders';
 import { checkThresholds, dashboard, deleteAnalyticsOf, processBatch, userDetail } from './analytics_store';
 import * as functionsV1 from 'firebase-functions/v1';
 import { logger } from 'firebase-functions';
@@ -1445,13 +1444,9 @@ export const refreshAdminStatsNow = onCall(
   },
 );
 
-/** Reminders pushed once per account rather than by every phone. */
-export const sendReminders = onSchedule(
-  { schedule: 'every 60 minutes', timeoutSeconds: 300, memory: '512MiB' },
-  async () => {
-    await sendDueReminders(db);
-  },
-);
+// `sendReminders` (hourly idea/friend reminder pushes) was removed on
+// 2026-11-29: a reminder that comes due lifts the idea to the head of the
+// ideas page and raises the tab's dot instead. Deploying asks to delete it.
 
 // ---------------------------------------------------------------------------
 // Monitoring (2026-11-26): usage, costs, errors, performance. See

@@ -477,7 +477,7 @@ void main() {
     },
   );
   testWidgets(
-    'three tabs separate the full profile from home and expose persistent notifications',
+    'three tabs separate the full profile from home, with no bell',
     (tester) async {
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
@@ -490,7 +490,7 @@ void main() {
         // shell leaves it out): בית | פרופיל | השדכנים שלי.
         ['בית', 'פרופיל', 'השדכנים שלי'],
       );
-      expect(find.byTooltip('התראות'), findsOneWidget);
+      expect(find.byTooltip('התראות'), findsNothing);
       await tester.tap(find.text('פרופיל').last);
       await tester.pumpAndSettle();
       expect(find.text(cards.card!.description!), findsOneWidget);

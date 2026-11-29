@@ -100,8 +100,26 @@ class _BranchGateState extends State<BranchGate> {
     final Widget child = widget.debugGates == null
         ? widget.child
         : widget.debugGates!(_gate, widget.child);
-    return _gate<PersonRepository>(
-      _gate<MatchRepository>(_gate<CardAccessProvider>(child)),
+    return BranchActive(
+      active: widget.active,
+      child: _gate<PersonRepository>(
+        _gate<MatchRepository>(_gate<CardAccessProvider>(child)),
+      ),
     );
   }
+}
+
+/// Whether the tab around [context] is the one on screen — so a page can
+/// tell a *visit* (the tab shown again) from a rebuild. True outside a shell.
+class BranchActive extends InheritedWidget {
+  const BranchActive({super.key, required this.active, required super.child});
+
+  final bool active;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<BranchActive>()?.active ??
+      true;
+
+  @override
+  bool updateShouldNotify(BranchActive oldWidget) => oldWidget.active != active;
 }

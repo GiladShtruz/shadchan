@@ -5,7 +5,6 @@ import 'package:shadchan/services/workspace_store.dart';
 import 'package:shadchan/widgets/home_whats_new.dart';
 import 'package:shadchan/screens/personal_home_screen.dart';
 import 'package:shadchan/widgets/personal_home_sections.dart';
-import 'package:shadchan/widgets/reminders_bell_button.dart';
 import 'package:shadchan/widgets/app_refresh.dart';
 import 'package:shadchan/widgets/people_filters_sheet.dart';
 import 'package:go_router/go_router.dart';
@@ -231,9 +230,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           appBar: WorkspaceStore.matchmakerEnabled
               ? _buildGreetingAppBar()
               // A single who does not matchmake has no database to search.
-              : const ShadchanAppBar(
-                  actions: <Widget>[RemindersBellButton(boxed: true)],
-                ),
+              : const ShadchanAppBar(),
           // The same floating "+" as המאגר שלי and הרעיונות שלי, in the same
           // corner; here it asks which of the two is meant.
           floatingActionButton: WorkspaceStore.matchmakerEnabled
@@ -417,20 +414,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             top: 8,
           ),
 
-          // 2. "הנתונים שלי" | "נתוני הקהילה" and the weekly target — where
-          // the four squares used to be. The window switch is pinned under
-          // the search row once the figures scroll away.
+          // 2. "הוספת חבר" | "הוספת רעיון" — straight under the greeting,
+          // and pinned: once they reach the search row they stay against it
+          // while the rest of the page scrolls under (2026-11-29).
           if (matchmaker) ...<Widget>[
-            const SliverToBoxAdapter(child: SizedBox(height: 4)),
-            HomeDataTabs.pinnedSliver(context, inset: inset()),
+            const SliverToBoxAdapter(child: SizedBox(height: 6)),
+            HomeActionArea.pinnedSliver(context, inset: inset()),
+          ],
+
+          // 3. "הנתונים שלי" | "נתוני הקהילה" and the weekly target, with
+          // their own window switch (no longer pinned — the add buttons are).
+          if (matchmaker)
             block(
               HomeWeekBlock(
-                showTabs: false,
                 onOpen: () => AppNavigation.open(context, '/activity'),
               ),
-              top: 2,
+              top: 14,
             ),
-          ],
 
           // 3. "מה חדש אצלי" — a small living feed, both sides mixed.
           block(const HomeWhatsNew(), top: 22),
@@ -447,8 +447,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
           // 7. Everything else worth having on the page.
           if (matchmaker) ...<Widget>[
-            block(const HomeActionArea(), top: 22),
-            block(const HomeEngagementCard()),
+            block(const HomeEngagementCard(), top: 22),
           ] else ...<Widget>[
             block(PersonalCommunityFigure(visit: _visit), top: 8),
             if (context.watch<PersonalCardProvider>().hasCard)

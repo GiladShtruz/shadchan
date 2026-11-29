@@ -31,7 +31,7 @@ enum NotificationCategory {
     'רעיונות משדכנים שותפים',
     'שדכן/ית שמחובר/ת אליך מציע/ה רעיון, או אישר/ה רעיון שהצעת',
   ),
-  chats('הודעות בצ\'אט', 'הודעה חדשה משדכן/ית בצ\'אט'),
+  chats('הודעות בצ\'אט', 'התראה לטלפון על כל הודעה חדשה בצ\'אט'),
   system('עדכוני מערכת', 'חדשות מצוות שדכן ועדכונים כלליים'),
   support('תשובות לפניות שלך', 'כשצוות שדכן עונה על פנייה ששלחת');
 
@@ -91,7 +91,13 @@ class NotificationPreferences extends ChangeNotifier {
   List<String> get mutedNames =>
       <String>[for (final NotificationCategory c in muted) c.name]..sort();
 
-  bool wants(NotificationCategory category) => !muted.contains(category);
+  /// **Only the chat switch still means anything** (2026-11-29): a chat
+  /// message is the one thing pushed to a phone, and everything else lives
+  /// inside the app, where there is nothing to switch off. A category muted by
+  /// an older version is therefore read as on, so a long-forgotten switch can
+  /// never hide a row from "מה חדש אצלי" or the home list.
+  bool wants(NotificationCategory category) =>
+      category != NotificationCategory.chats || !muted.contains(category);
 
   void set(NotificationCategory category, {required bool enabled}) {
     final Set<NotificationCategory> next = <NotificationCategory>{...muted};

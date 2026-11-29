@@ -749,9 +749,15 @@ class ChatScreen extends StatefulWidget {
     this.initialRef,
     this.otherName,
     this.contextIdeaId,
+    this.focusMessageId,
   });
 
   final String chatId;
+
+  /// The message a deep link is about (an idea offer from "מה חדש אצלי", a
+  /// chat push): brought on screen and marked once it is loaded, rather than
+  /// leaving the reader at the newest line to look for it.
+  final String? focusMessageId;
 
   /// The other side's name, for a chat that has no message yet (and so no
   /// document to read it from).
@@ -1047,6 +1053,40 @@ class _ChatScreenState extends State<ChatScreen> {
     if (_messages.messages.isNotEmpty) {
       unawaited(ChatService.markRead(widget.chatId));
     }
+    unawaited(_focusLinkedMessage());
+  }
+
+  /// The message [ChatScreen.focusMessageId] names, once: older pages are read
+  /// (a few at most) until it is among them, then it is scrolled to and
+  /// marked for a moment, the way a search match is.
+  bool _focusDone = false;
+  String? _focused;
+  Future<void> _focusLinkedMessage() async {
+    final String? id = widget.focusMessageId;
+    if (_focusDone || id == null || id.isEmpty) return;
+    bool has() => _messages.messages.any((ChatMessage m) => m.id == id);
+    if (_messages.messages.isEmpty) return;
+    _focusDone = true;
+    for (int i = 0; i < 6 && !has() && _messages.hasMore; i++) {
+      await _messages.loadOlder();
+      if (!mounted) return;
+    }
+    if (!has()) return;
+    _keys.putIfAbsent(id, GlobalKey.new);
+    setState(() {
+      _focused = id;
+      _hits = <String>[id];
+      _hit = 0;
+    });
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    await _scrollToHit();
+    await Future<void>.delayed(const Duration(seconds: 3));
+    if (!mounted || _searching) return;
+    setState(() {
+      _focused = null;
+      _hits = const <String>[];
+    });
   }
 
   /// Near the top of what is loaded: the next older page.
@@ -1626,7 +1666,7 @@ class _ChatScreenState extends State<ChatScreen> {
         final bool archived = thread != null && ChatArchive.isArchived(thread);
         final String? highlight = _searching && _hits.isNotEmpty
             ? _hits[_hit]
-            : null;
+            : _focused;
         for (final String id in _hits) {
           _keys.putIfAbsent(id, GlobalKey.new);
         }

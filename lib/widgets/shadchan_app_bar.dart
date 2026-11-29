@@ -3,7 +3,6 @@ import 'package:shadchan/services/analytics_service.dart';
 import 'package:flutter/material.dart';
 import 'package:shadchan/dialogs/app_menu.dart';
 import 'package:shadchan/widgets/home_app_bar.dart';
-import 'package:shadchan/widgets/reminders_bell_button.dart';
 
 /// The app's own banner, worn by all three tabs.
 ///
@@ -172,8 +171,6 @@ class ShadchanTabActions extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        const RemindersBellButton(boxed: true),
-        const SizedBox(width: 5),
         ?add,
         AppMenuButton(boxed: true, variant: menu),
       ],

@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
-import 'package:shadchan/services/notification_service.dart';
 import 'package:shadchan/services/support_service.dart';
 
 /// One thread worth showing on the notifications page.
@@ -107,19 +106,9 @@ class SupportInboxProvider extends ChangeNotifier {
                 b.report.lastMessageAt!.compareTo(a.report.lastMessageAt!),
           );
 
-      final bool changed =
-          arrived.length != _newReports.length ||
-          threads.length != _threads.length ||
-          threads.where((SupportThread t) => t.unread).length !=
-              _threads.where((SupportThread t) => t.unread).length;
-
       _newReports = arrived;
       _threads = threads;
       notifyListeners();
-
-      if (changed) {
-        await _announce(arrived, threads);
-      }
     } catch (_) {
       // Nothing to show is a perfectly good answer here.
     } finally {
@@ -139,39 +128,6 @@ class SupportInboxProvider extends ChangeNotifier {
         SupportThread(report: thread.report, unread: false),
     ];
     notifyListeners();
-  }
-
-  /// The tray notification, so a report that arrives while the app is closed is
-  /// still noticed.
-  ///
-  /// One notification per refresh rather than one per report: the point is "go
-  /// and look", and five separate lines about the same queue is a queue nobody
-  /// looks at.
-  Future<void> _announce(
-    List<SupportReport> arrived,
-    List<SupportThread> threads,
-  ) async {
-    final int unreadThreads = threads
-        .where((SupportThread thread) => thread.unread)
-        .length;
-    if (arrived.isNotEmpty) {
-      await NotificationService.showSupportAlert(
-        title: arrived.length == 1
-            ? 'הגיעה פנייה חדשה'
-            : 'הגיעו ${arrived.length} פניות חדשות',
-        body: arrived.first.text,
-      );
-      return;
-    }
-    if (unreadThreads > 0) {
-      await NotificationService.showSupportAlert(
-        title: 'יש לך תשובה מצוות שדכן',
-        body: threads
-            .firstWhere((SupportThread thread) => thread.unread)
-            .report
-            .text,
-      );
-    }
   }
 
   DateTime _readStamp(String key) {

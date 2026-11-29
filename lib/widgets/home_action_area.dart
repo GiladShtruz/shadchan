@@ -39,25 +39,28 @@ T? _maybeRead<T>(BuildContext context) {
 /// between the figures and the buttons; the buttons say what they do. What is
 /// worth doing next is the list under them, headed [nextStepTitle].
 ///
-/// On the home page the row is pinned ([pinnedSliver]): the figures above it
-/// scroll away, the search bar and these two buttons stay at the top.
+/// On the home page the row sits **right under the greeting** and is pinned
+/// ([pinnedSliver], 2026-11-29): everything below it scrolls under, and once
+/// it reaches the search row it stays there, against it. It is the same
+/// widget in both states — the band only loses a little of its air as it
+/// docks, so there is never a second copy and never a jump.
 class HomeActionArea extends StatelessWidget {
   const HomeActionArea({super.key});
 
   /// The heading over the list of what to do next, under the two buttons.
   static const String nextStepTitle = 'הפעולה הבאה שלך';
 
-  /// The space above and below the row inside its pinned band.
-  static const double _bandPadding = 8;
+  /// The air above and below the row: a little more where it first sits
+  /// under the greeting, a little less once it is docked under the search.
+  static const double _restPadding = 10;
+  static const double _dockedPadding = 5;
 
   /// The two buttons as a pinned sliver, [inset] from the page's edges.
   static Widget pinnedSliver(BuildContext context, {required double inset}) {
-    final double height =
-        HomeAddHub.heightFor(MediaQuery.textScalerOf(context)) +
-        _bandPadding * 2;
+    final double hub = HomeAddHub.heightFor(MediaQuery.textScalerOf(context));
     return SliverPersistentHeader(
       pinned: true,
-      delegate: _PinnedActionsDelegate(height: height, inset: inset),
+      delegate: _PinnedActionsDelegate(hub: hub, inset: inset),
     );
   }
 
@@ -73,16 +76,17 @@ class HomeActionArea extends StatelessWidget {
 }
 
 class _PinnedActionsDelegate extends SliverPersistentHeaderDelegate {
-  _PinnedActionsDelegate({required this.height, required this.inset});
+  _PinnedActionsDelegate({required this.hub, required this.inset});
 
-  final double height;
+  /// The buttons' own height — the same in both states.
+  final double hub;
   final double inset;
 
   @override
-  double get minExtent => height;
+  double get minExtent => hub + HomeActionArea._dockedPadding * 2;
 
   @override
-  double get maxExtent => height;
+  double get maxExtent => hub + HomeActionArea._restPadding * 2;
 
   @override
   Widget build(
@@ -95,6 +99,12 @@ class _PinnedActionsDelegate extends SliverPersistentHeaderDelegate {
     // a hairline under it once something does, so the band reads as the top
     // of the page rather than as one more row.
     final bool covering = overlapsContent || shrinkOffset > 0;
+    // The band gives up its extra air as it scrolls, never the buttons'.
+    final double extent = (maxExtent - shrinkOffset).clamp(
+      minExtent,
+      maxExtent,
+    );
+    final double vertical = (extent - hub) / 2;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: theme.scaffoldBackgroundColor,
@@ -108,10 +118,7 @@ class _PinnedActionsDelegate extends SliverPersistentHeaderDelegate {
             : null,
       ),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: inset,
-          vertical: HomeActionArea._bandPadding,
-        ),
+        padding: EdgeInsets.symmetric(horizontal: inset, vertical: vertical),
         child: const HomeActionArea(),
       ),
     );
@@ -119,7 +126,7 @@ class _PinnedActionsDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(_PinnedActionsDelegate oldDelegate) =>
-      oldDelegate.height != height || oldDelegate.inset != inset;
+      oldDelegate.hub != hub || oldDelegate.inset != inset;
 }
 
 /// The heading over the list of what to do next.

@@ -1,7 +1,6 @@
 import 'package:shadchan/providers/match_repository.dart';
 import 'package:shadchan/services/community_prompts_store.dart';
 import 'package:shadchan/services/mazel_tov_service.dart';
-import 'package:shadchan/services/notification_service.dart';
 
 /// Collects the congratulations addressed to this device and files them.
 ///
@@ -58,12 +57,10 @@ abstract final class MazelTovInbox {
       }
     }
 
+    // The messages land in the idea's journal; nothing goes to the tray any
+    // more (2026-11-29) — "מה חדש אצלי" says a wedding was congratulated.
     for (final String matchId in touchedMatches) {
-      if (CommunityPromptsStore.hasNotifiedMazelTov(matchId)) {
-        continue;
-      }
       CommunityPromptsStore.markMazelTovNotified(matchId);
-      await NotificationService.showMazelTov(matchId);
     }
 
     await MazelTovService.markDelivered(collected);

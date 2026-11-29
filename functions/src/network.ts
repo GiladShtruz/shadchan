@@ -474,26 +474,61 @@ export const onChatMessageCreated = onDocumentCreated(
     const text = [...chatPreview(message.get('type'), String(message.get('text') ?? ''))]
       .slice(0, 160)
       .join('');
-    const tokenDocs = await Promise.all(members.map((m) => db.doc(`fcmTokens/${m}`).get()));
-    const tokens = [
-      ...new Set(
-        tokenDocs.filter((d) => !mutes(d, 'chatMessage')).flatMap((d) => d.get('tokens') ?? []),
-      ),
-    ] as string[];
-    if (tokens.length === 0) return;
-    try {
-      await getMessaging().sendEachForMulticast({
-        tokens,
-        notification: { title: sender, body: text },
-        data: { kind: 'chatMessage', route: `/chats/${event.params.chatId}` },
-        android: { notification: { channelId: 'personal_card', tag: `chat_${event.params.chatId}` } },
-        apns: { payload: { aps: { sound: 'default', 'thread-id': `chat_${event.params.chatId}` } } },
-      });
-    } catch (error) {
-      logger.warn('onChatMessageCreated: push failed', { error: String(error) });
+    const route = chatPushRoute(
+      event.params.chatId,
+      event.params.messageId,
+      String(message.get('type') ?? 'text'),
+    );
+    // One send per recipient, because the icon's number is theirs: how many
+    // conversations have something unread for them (the client wrote this
+    // message's unread counter in the same batch as the message).
+    for (const member of members) {
+      const tokenDoc = await db.doc(`fcmTokens/${member}`).get();
+      if (mutes(tokenDoc, 'chatMessage')) continue;
+      const tokens = [...new Set((tokenDoc.get('tokens') ?? []) as string[])];
+      if (tokens.length === 0) continue;
+      let badge = 1;
+      try {
+        const counted = await db
+          .collection('chats')
+          .where(`unread.${member}`, '>', 0)
+          .count()
+          .get();
+        badge = Math.max(1, counted.data().count);
+      } catch (error) {
+        logger.warn('onChatMessageCreated: badge count failed', { error: String(error) });
+      }
+      try {
+        await getMessaging().sendEachForMulticast({
+          tokens,
+          notification: { title: sender, body: text },
+          data: { kind: 'chatMessage', route, messageId: event.params.messageId },
+          android: {
+            notification: {
+              channelId: 'personal_card',
+              tag: `chat_${event.params.chatId}`,
+              notificationCount: badge,
+            },
+          },
+          apns: {
+            payload: { aps: { sound: 'default', badge, 'thread-id': `chat_${event.params.chatId}` } },
+          },
+        });
+      } catch (error) {
+        logger.warn('onChatMessageCreated: push failed', { error: String(error) });
+      }
     }
   },
 );
+
+/**
+ * Where a chat push leads: always the conversation, and for an object worth
+ * finding again (an idea offer, a card, an idea) the message itself.
+ */
+export function chatPushRoute(chatId: string, messageId: string, type: string): string {
+  const focus = ['ideaOffer', 'idea', 'card'].includes(type);
+  return focus ? `/chats/${chatId}?m=${encodeURIComponent(messageId)}` : `/chats/${chatId}`;
+}
 
 /**
  * Takes [ownerUid]'s personal card out of the shared pools of [matchmakerUids]
