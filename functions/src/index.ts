@@ -475,6 +475,11 @@ export const onPersonalCardWritten = onDocumentWritten(
       });
     }
     if (before?.get('deleted') !== after.get('deleted')) await refreshContactNeighbours(ownerUid);
+    // "התארסתי" (2026-11-29): every matchmaker who sees the card hears it, as
+    // an activity event in their "מה חדש אצלי" — never a push.
+    if (before?.exists && before.get('status') !== 'mazelTov' && after.get('status') === 'mazelTov') {
+      await announceEngagement(ownerUid, after);
+    }
     if (!isActiveCard(before?.data()) && isActiveCard(after.data())) {
       await db.runTransaction(async tx => {
         const current = await tx.get(after.ref);
@@ -494,6 +499,40 @@ export const onPersonalCardWritten = onDocumentWritten(
 
   },
 );
+
+/** Tells each approved matchmaker of [ownerUid] that they got engaged. */
+export async function announceEngagement(
+  ownerUid: string,
+  card: FirebaseFirestore.DocumentSnapshot,
+): Promise<void> {
+  const grants = await db
+    .collection('cardAccess')
+    .where('ownerUid', '==', ownerUid)
+    .where('status', '==', 'approved')
+    .get();
+  const first = String(card.get('firstName') ?? '').trim() || 'חבר/ה';
+  const female = card.get('gender') === 'female';
+  for (const grant of grants.docs) {
+    const matchmaker = grant.get('matchmakerUid') as string | undefined;
+    if (!matchmaker) continue;
+    try {
+      await notify(
+        matchmaker,
+        {
+          kind: 'mazelTov',
+          title: `מזל טוב! ${first} ${female ? 'התארסה' : 'התארס'}`,
+          body: `${female ? 'היא יורדת' : 'הוא יורד'} מההתאמות ומהרעיונות החדשים`,
+          route: `/card-friend/${ownerUid}?focus=card`,
+          ownerUid,
+        },
+        false,
+        `engaged_${ownerUid}`,
+      );
+    } catch (error) {
+      console.warn('announceEngagement failed', error);
+    }
+  }
+}
 
 /**
  * The matchmakers in a card owner's address book — "חברים שיכולים לעזור לי".

@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:shadchan/utils/whatsapp_utils.dart';
+import 'package:shadchan/widgets/copyable_text.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:just_audio/just_audio.dart';
@@ -2164,91 +2167,137 @@ class _Bubble extends StatelessWidget {
     final ChatRef? ref = message.ref;
     final ChatMedia? media = message.media;
     final bool offer = message.type == ChatMessageType.ideaOffer;
-    return Align(
-      // As in WhatsApp in Hebrew: what I wrote on the left (the end), what I
-      // received on the right (the start).
-      alignment: mine
-          ? AlignmentDirectional.centerEnd
-          : AlignmentDirectional.centerStart,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
-        ),
-        child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 2),
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: BorderRadiusDirectional.only(
-              topStart: const Radius.circular(14),
-              topEnd: const Radius.circular(14),
-              bottomStart: Radius.circular(mine ? 14 : 4),
-              bottomEnd: Radius.circular(mine ? 4 : 14),
-            ),
-            boxShadow: const <BoxShadow>[
-              BoxShadow(
-                color: Color(0x14000000),
-                blurRadius: 2,
-                offset: Offset(0, 1),
-              ),
-            ],
+    return GestureDetector(
+      // "העתקה" and "שליחה ב־WhatsApp" — what WhatsApp itself offers on a
+      // message, for the words of this one.
+      onLongPress: message.text.trim().isEmpty || message.system
+          ? null
+          : () => _messageMenu(context, message),
+      child: Align(
+        // As in WhatsApp in Hebrew: what I wrote on the left (the end), what I
+        // received on the right (the start).
+        alignment: mine
+            ? AlignmentDirectional.centerEnd
+            : AlignmentDirectional.centerStart,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width * 0.78,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (offer)
-                _OfferBlock(
-                  message: message,
-                  mine: mine,
-                  onOpenRef: onOpenRef,
-                  onAnswer: onAnswer,
-                )
-              else ...<Widget>[
-                if (ref != null &&
-                    (ref.kind == 'ideaOffer' ||
-                        ref.kind == 'proposal' &&
-                            message.type == ChatMessageType.text))
-                  _ContextLine(ref: ref, onTap: () => onOpenRef(ref))
-                else if (ref != null)
-                  ChatObject(chatRef: ref, me: me),
-                if (media != null && message.type == ChatMessageType.image)
-                  _ChatImage(media: media),
-                if (media != null && message.type == ChatMessageType.voice)
-                  _ChatVoice(media: media),
-                if (message.text.isNotEmpty)
-                  Text(message.text, style: theme.textTheme.bodyLarge),
-              ],
-              const SizedBox(height: 2),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (at != null)
-                    Text(
-                      '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}',
-                      style: theme.textTheme.labelSmall?.copyWith(fontSize: 10),
-                    ),
-                  if (mine) ...<Widget>[
-                    const SizedBox(width: 3),
-                    Icon(
-                      message.pending
-                          ? Icons.schedule_rounded
-                          : read
-                          ? Icons.done_all_rounded
-                          : Icons.done_rounded,
-                      size: 13,
-                      color: read
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ],
-                ],
+          child: Container(
+            margin: const EdgeInsets.symmetric(vertical: 2),
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: BorderRadiusDirectional.only(
+                topStart: const Radius.circular(14),
+                topEnd: const Radius.circular(14),
+                bottomStart: Radius.circular(mine ? 14 : 4),
+                bottomEnd: Radius.circular(mine ? 4 : 14),
               ),
-            ],
+              boxShadow: const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 2,
+                  offset: Offset(0, 1),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (offer)
+                  _OfferBlock(
+                    message: message,
+                    mine: mine,
+                    onOpenRef: onOpenRef,
+                    onAnswer: onAnswer,
+                  )
+                else ...<Widget>[
+                  if (ref != null &&
+                      (ref.kind == 'ideaOffer' ||
+                          ref.kind == 'proposal' &&
+                              message.type == ChatMessageType.text))
+                    _ContextLine(ref: ref, onTap: () => onOpenRef(ref))
+                  else if (ref != null)
+                    ChatObject(chatRef: ref, me: me),
+                  if (media != null && message.type == ChatMessageType.image)
+                    _ChatImage(media: media),
+                  if (media != null && message.type == ChatMessageType.voice)
+                    _ChatVoice(media: media),
+                  if (message.text.isNotEmpty)
+                    Text(message.text, style: theme.textTheme.bodyLarge),
+                ],
+                const SizedBox(height: 2),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (at != null)
+                      Text(
+                        '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                        ),
+                      ),
+                    if (mine) ...<Widget>[
+                      const SizedBox(width: 3),
+                      Icon(
+                        message.pending
+                            ? Icons.schedule_rounded
+                            : read
+                            ? Icons.done_all_rounded
+                            : Icons.done_rounded,
+                        size: 13,
+                        color: read
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
+  }
+
+  static Future<void> _messageMenu(
+    BuildContext context,
+    ChatMessage message,
+  ) async {
+    final String? choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              leading: const Icon(Icons.copy_rounded),
+              title: const Text('העתקה'),
+              onTap: () => Navigator.of(context).pop('copy'),
+            ),
+            ListTile(
+              leading: const FaIcon(FontAwesomeIcons.whatsapp),
+              title: const Text('שליחה ב־WhatsApp'),
+              onTap: () => Navigator.of(context).pop('whatsapp'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted || choice == null) return;
+    if (choice == 'copy') {
+      await CopyableText.copy(context, message.text);
+    } else if (choice == 'whatsapp') {
+      final OverlayState? notices = AppNotice.capture(context);
+      final bool ok = await WhatsAppUtils.shareText(message.text);
+      if (!ok) {
+        AppNotice.showOn(notices, 'לא הצלחנו לפתוח את WhatsApp', isError: true);
+      }
+    }
   }
 }
 

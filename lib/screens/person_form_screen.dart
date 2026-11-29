@@ -49,6 +49,31 @@ class _PersonFormScreenState extends State<PersonFormScreen> {
   final TextEditingController _firstNameController = TextEditingController();
   final TextEditingController _lastNameController = TextEditingController();
   final TextEditingController _manualAgeController = TextEditingController();
+
+  /// Optional: with a date of birth the age is always right by itself.
+  DateTime? _birthDate;
+
+  Future<void> _pickBirthDate() async {
+    FocusScope.of(context).unfocus();
+    final DateTime now = DateTime.now();
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: _birthDate ?? DateTime(now.year - 25, now.month, now.day),
+      firstDate: DateTime(now.year - 100),
+      lastDate: DateTime(now.year - 15, now.month, now.day),
+      initialEntryMode: DatePickerEntryMode.calendarOnly,
+      helpText: 'תאריך לידה',
+      cancelText: 'ביטול',
+      confirmText: 'אישור',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _birthDate = DateUtils.dateOnly(picked);
+      _manualAgeController.text = '${Person.ageOn(_birthDate!, now)}';
+      _autoFilledFields.remove('age');
+    });
+  }
+
   final TextEditingController _heightController = TextEditingController();
   final TextEditingController _cityController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
@@ -461,10 +486,13 @@ class _PersonFormScreenState extends State<PersonFormScreen> {
                   TextFormField(
                     controller: _manualAgeController,
                     keyboardType: TextInputType.number,
+                    readOnly: _birthDate != null,
                     onChanged: (_) => _autoFilledFields.remove('age'),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'גיל',
-                      helperText: 'הגיל מתעדכן אוטומטית פעם בשנה',
+                      helperText: _birthDate != null
+                          ? 'מחושב מתאריך הלידה'
+                          : 'הגיל מתעדכן אוטומטית פעם בשנה',
                     ),
                     validator: (String? value) {
                       final String trimmed = value?.trim() ?? '';
@@ -479,7 +507,30 @@ class _PersonFormScreenState extends State<PersonFormScreen> {
                       return null;
                     },
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: <Widget>[
+                      TextButton.icon(
+                        onPressed: _pickBirthDate,
+                        icon: const Icon(
+                          Icons.calendar_today_outlined,
+                          size: 18,
+                        ),
+                        label: Text(
+                          _birthDate == null
+                              ? 'תאריך לידה (לא חובה)'
+                              : 'תאריך לידה: ${_birthDate!.day}.${_birthDate!.month}.${_birthDate!.year}',
+                        ),
+                      ),
+                      if (_birthDate != null)
+                        IconButton(
+                          tooltip: 'הסרת תאריך הלידה',
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () => setState(() => _birthDate = null),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
                   TextFormField(
                     controller: _heightController,
                     keyboardType: TextInputType.number,
@@ -957,7 +1008,8 @@ class _PersonFormScreenState extends State<PersonFormScreen> {
           ..firstName = firstName
           ..lastName = lastName
           ..gender = _selectedGender
-          ..setManualAge(manualAge)
+          ..birthDate = _birthDate
+          ..setManualAge(_birthDate == null ? manualAge : null)
           ..religiousLevel = _selectedReligiousLevel
           ..religiousLevelOther = _religiousLevelOther
           ..city = _normalizedText(_cityController.text)
@@ -1048,8 +1100,9 @@ class _PersonFormScreenState extends State<PersonFormScreen> {
       firstName: _firstNameController.text.trim(),
       lastName: _lastNameController.text.trim(),
       gender: _selectedGender,
-      manualAge: manualAge,
-      manualAgeUpdatedAt: manualAge != null ? now : null,
+      manualAge: _birthDate == null ? manualAge : null,
+      manualAgeUpdatedAt: _birthDate == null && manualAge != null ? now : null,
+      birthDate: _birthDate,
       religiousLevel: _selectedReligiousLevel,
       religiousLevelOther: _religiousLevelOther,
       city: _normalizedText(_cityController.text),
@@ -1108,6 +1161,7 @@ class _PersonFormScreenState extends State<PersonFormScreen> {
     // age came from a birth date show that computed age instead, and saving
     // converts it into a plain stored age.
     _manualAgeController.text = person.age?.toString() ?? '';
+    _birthDate = person.birthDate;
     _heightController.text = person.heightCm?.toString() ?? '';
     _cityController.text = person.city ?? '';
     _phoneController.text = person.phone ?? '';

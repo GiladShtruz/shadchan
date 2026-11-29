@@ -438,8 +438,14 @@ class _PersonExtendedEditScreenState extends State<PersonExtendedEditScreen> {
       person
         ..birthDate = _birthDate
         ..setManualAge(null);
+    } else if (_birthDate != null) {
+      person
+        ..birthDate = _birthDate
+        ..setManualAge(null);
     } else {
-      person.setManualAge(_number(_age));
+      person
+        ..birthDate = null
+        ..setManualAge(_number(_age));
     }
     person
       ..heightCm = _number(_height)
@@ -487,7 +493,7 @@ class _PersonExtendedEditScreenState extends State<PersonExtendedEditScreen> {
     return <String>{
       if (_firstName.text.trim().isEmpty) 'firstName',
       if (_lastName.text.trim().isEmpty) 'lastName',
-      if (_owner ? _birthDate == null : _number(_age) == null) 'age',
+      if (_birthDate == null && (_owner || _number(_age) == null)) 'age',
       if (_gender == Gender.unknown) 'gender',
       if (_religiousLevel == null) 'religiousLevel',
       // A personal card is never made without a face.
@@ -1099,6 +1105,18 @@ class _PersonExtendedEditScreenState extends State<PersonExtendedEditScreen> {
                           _missing = _missing.difference(<String>{'age'});
                         }),
                       )
+                    : _birthDate != null
+                    // A date of birth makes the age a fact that moves by
+                    // itself; a typed age next to it could only disagree.
+                    ? InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'גיל',
+                          helperText: 'מחושב מתאריך הלידה',
+                        ),
+                        child: Text(
+                          '${Person.ageOn(_birthDate!, DateTime.now())}',
+                        ),
+                      )
                     : _field(
                         controller: _age,
                         label: 'גיל',
@@ -1116,6 +1134,33 @@ class _PersonExtendedEditScreenState extends State<PersonExtendedEditScreen> {
               ),
             ],
           ),
+          if (!_owner) ...<Widget>[
+            const SizedBox(height: 12),
+            // Optional for a friend: with it the age is always right and
+            // never has to be typed again (2026-11-29).
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: _BirthDateField(
+                    value: _birthDate,
+                    missing: false,
+                    label: 'תאריך לידה (לא חובה)',
+                    onPicked: (DateTime picked) => _commit(() {
+                      _birthDate = picked;
+                      _age.text = '${Person.ageOn(picked, DateTime.now())}';
+                      _missing = _missing.difference(<String>{'age'});
+                    }),
+                  ),
+                ),
+                if (_birthDate != null)
+                  IconButton(
+                    tooltip: 'הסרת תאריך הלידה',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => _commit(() => _birthDate = null),
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: 16),
           _field(controller: _city, label: 'עיר / יישוב'),
           if (!_owner) ...<Widget>[
@@ -2211,10 +2256,12 @@ class _BirthDateField extends StatelessWidget {
     required this.value,
     required this.missing,
     required this.onPicked,
+    this.label = 'תאריך לידה',
   });
 
   final DateTime? value;
   final bool missing;
+  final String label;
   final ValueChanged<DateTime> onPicked;
 
   Future<void> _pick(BuildContext context) async {
@@ -2245,7 +2292,7 @@ class _BirthDateField extends StatelessWidget {
       child: InputDecorator(
         isEmpty: date == null,
         decoration: InputDecoration(
-          labelText: 'תאריך לידה',
+          labelText: label,
           errorText: missing ? 'חובה' : null,
           suffixIcon: const Icon(Icons.calendar_today_outlined, size: 18),
         ),
