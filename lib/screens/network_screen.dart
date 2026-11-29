@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:shadchan/utils/looking_for.dart';
+import 'package:shadchan/widgets/copyable_text.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:shadchan/utils/app_tokens.dart';
@@ -20,7 +22,6 @@ import 'package:shadchan/services/offline_guard.dart';
 import 'package:shadchan/services/shared_ideas.dart';
 import 'package:shadchan/utils/app_colors.dart';
 import 'package:shadchan/utils/enums.dart';
-import 'package:shadchan/utils/gender_text.dart';
 import 'package:shadchan/utils/match_suggestion_utils.dart';
 import 'package:shadchan/utils/phone_identity.dart';
 import 'package:shadchan/utils/shared_pool.dart';
@@ -1332,12 +1333,15 @@ class SharedCardScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        'מה {הוא מחפש|היא מחפשת}'.forGender(person.gender),
+                        LookingFor.heading(person.gender),
                         style: theme.textTheme.titleSmall,
                       ),
                       const SizedBox(height: 6),
                       for (final String line in _lookingLines(person))
-                        Text('· $line', style: theme.textTheme.bodyMedium),
+                        CopyableText(
+                          '· $line',
+                          style: theme.textTheme.bodyMedium,
+                        ),
                     ],
                   ),
                 ),
@@ -1413,37 +1417,7 @@ class SharedCardScreen extends StatelessWidget {
     );
   }
 
-  static List<String> _lookingLines(Person p) {
-    final List<String> lines = <String>[];
-    if (p.preferredMinAge != null || p.preferredMaxAge != null) {
-      lines.add(
-        'גיל ${p.preferredMinAge ?? ''}–${p.preferredMaxAge ?? ''}'.trim(),
-      );
-    }
-    if (p.preferredMinHeightCm != null || p.preferredMaxHeightCm != null) {
-      lines.add(
-        'גובה ${p.preferredMinHeightCm ?? ''}–${p.preferredMaxHeightCm ?? ''}',
-      );
-    }
-    if (p.preferredReligiousLevels.isNotEmpty) {
-      lines.add(
-        p.preferredReligiousLevels
-            .map((ReligiousLevel l) => l.displayName)
-            .join(', '),
-      );
-    }
-    if (p.preferredRegions.isNotEmpty) {
-      lines.add(p.preferredRegions.map((Region r) => r.displayName).join(', '));
-    }
-    if (p.preferredMaritalStatuses.isNotEmpty) {
-      lines.add(
-        p.preferredMaritalStatuses
-            .map((MaritalStatus s) => s.displayName)
-            .join(', '),
-      );
-    }
-    return lines;
-  }
+  static List<String> _lookingLines(Person p) => LookingFor.lines(p);
 }
 
 class _HolderActions extends StatelessWidget {

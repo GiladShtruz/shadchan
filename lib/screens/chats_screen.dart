@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:shadchan/utils/whatsapp_utils.dart';
+import 'package:shadchan/widgets/copyable_text.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:just_audio/just_audio.dart';
@@ -749,9 +752,15 @@ class ChatScreen extends StatefulWidget {
     this.initialRef,
     this.otherName,
     this.contextIdeaId,
+    this.focusMessageId,
   });
 
   final String chatId;
+
+  /// The message a deep link is about (an idea offer from "מה חדש אצלי", a
+  /// chat push): brought on screen and marked once it is loaded, rather than
+  /// leaving the reader at the newest line to look for it.
+  final String? focusMessageId;
 
   /// The other side's name, for a chat that has no message yet (and so no
   /// document to read it from).
@@ -1047,6 +1056,57 @@ class _ChatScreenState extends State<ChatScreen> {
     if (_messages.messages.isNotEmpty) {
       unawaited(ChatService.markRead(widget.chatId));
     }
+    unawaited(_focusLinkedMessage());
+  }
+
+  /// The message [ChatScreen.focusMessageId] names, once: older pages are read
+  /// (a few at most) until it is among them, then it is scrolled to and
+  /// marked for a moment, the way a search match is.
+  bool _focusDone = false;
+  String? _focused;
+  Future<void> _focusLinkedMessage() async {
+    final String? asked = widget.focusMessageId;
+    if (_focusDone || asked == null || asked.isEmpty) return;
+    if (_messages.messages.isEmpty) return;
+    _focusDone = true;
+    // `last:<type>` — the newest message of that type ("מה חדש אצלי" knows a
+    // conversation's last line, not its id).
+    String? resolve() {
+      if (!asked.startsWith('last:')) {
+        return _messages.messages.any((ChatMessage m) => m.id == asked)
+            ? asked
+            : null;
+      }
+      final String type = asked.substring(5);
+      for (final ChatMessage m in _messages.messages.reversed) {
+        if (m.type.name == type) return m.id;
+      }
+      return null;
+    }
+
+    String? id = resolve();
+    for (int i = 0; i < 6 && id == null && _messages.hasMore; i++) {
+      await _messages.loadOlder();
+      if (!mounted) return;
+      id = resolve();
+    }
+    if (id == null) return;
+    final String found = id;
+    _keys.putIfAbsent(found, GlobalKey.new);
+    setState(() {
+      _focused = found;
+      _hits = <String>[found];
+      _hit = 0;
+    });
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    await _scrollToHit();
+    await Future<void>.delayed(const Duration(seconds: 3));
+    if (!mounted || _searching) return;
+    setState(() {
+      _focused = null;
+      _hits = const <String>[];
+    });
   }
 
   /// Near the top of what is loaded: the next older page.
@@ -1626,7 +1686,7 @@ class _ChatScreenState extends State<ChatScreen> {
         final bool archived = thread != null && ChatArchive.isArchived(thread);
         final String? highlight = _searching && _hits.isNotEmpty
             ? _hits[_hit]
-            : null;
+            : _focused;
         for (final String id in _hits) {
           _keys.putIfAbsent(id, GlobalKey.new);
         }
@@ -2107,91 +2167,137 @@ class _Bubble extends StatelessWidget {
     final ChatRef? ref = message.ref;
     final ChatMedia? media = message.media;
     final bool offer = message.type == ChatMessageType.ideaOffer;
-    return Align(
-      // As in WhatsApp in Hebrew: what I wrote on the left (the end), what I
-      // received on the right (the start).
-      alignment: mine
-          ? AlignmentDirectional.centerEnd
-          : AlignmentDirectional.centerStart,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
-        ),
-        child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 2),
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: BorderRadiusDirectional.only(
-              topStart: const Radius.circular(14),
-              topEnd: const Radius.circular(14),
-              bottomStart: Radius.circular(mine ? 14 : 4),
-              bottomEnd: Radius.circular(mine ? 4 : 14),
-            ),
-            boxShadow: const <BoxShadow>[
-              BoxShadow(
-                color: Color(0x14000000),
-                blurRadius: 2,
-                offset: Offset(0, 1),
-              ),
-            ],
+    return GestureDetector(
+      // "העתקה" and "שליחה ב־WhatsApp" — what WhatsApp itself offers on a
+      // message, for the words of this one.
+      onLongPress: message.text.trim().isEmpty || message.system
+          ? null
+          : () => _messageMenu(context, message),
+      child: Align(
+        // As in WhatsApp in Hebrew: what I wrote on the left (the end), what I
+        // received on the right (the start).
+        alignment: mine
+            ? AlignmentDirectional.centerEnd
+            : AlignmentDirectional.centerStart,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width * 0.78,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (offer)
-                _OfferBlock(
-                  message: message,
-                  mine: mine,
-                  onOpenRef: onOpenRef,
-                  onAnswer: onAnswer,
-                )
-              else ...<Widget>[
-                if (ref != null &&
-                    (ref.kind == 'ideaOffer' ||
-                        ref.kind == 'proposal' &&
-                            message.type == ChatMessageType.text))
-                  _ContextLine(ref: ref, onTap: () => onOpenRef(ref))
-                else if (ref != null)
-                  ChatObject(chatRef: ref, me: me),
-                if (media != null && message.type == ChatMessageType.image)
-                  _ChatImage(media: media),
-                if (media != null && message.type == ChatMessageType.voice)
-                  _ChatVoice(media: media),
-                if (message.text.isNotEmpty)
-                  Text(message.text, style: theme.textTheme.bodyLarge),
-              ],
-              const SizedBox(height: 2),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (at != null)
-                    Text(
-                      '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}',
-                      style: theme.textTheme.labelSmall?.copyWith(fontSize: 10),
-                    ),
-                  if (mine) ...<Widget>[
-                    const SizedBox(width: 3),
-                    Icon(
-                      message.pending
-                          ? Icons.schedule_rounded
-                          : read
-                          ? Icons.done_all_rounded
-                          : Icons.done_rounded,
-                      size: 13,
-                      color: read
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ],
-                ],
+          child: Container(
+            margin: const EdgeInsets.symmetric(vertical: 2),
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: BorderRadiusDirectional.only(
+                topStart: const Radius.circular(14),
+                topEnd: const Radius.circular(14),
+                bottomStart: Radius.circular(mine ? 14 : 4),
+                bottomEnd: Radius.circular(mine ? 4 : 14),
               ),
-            ],
+              boxShadow: const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 2,
+                  offset: Offset(0, 1),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (offer)
+                  _OfferBlock(
+                    message: message,
+                    mine: mine,
+                    onOpenRef: onOpenRef,
+                    onAnswer: onAnswer,
+                  )
+                else ...<Widget>[
+                  if (ref != null &&
+                      (ref.kind == 'ideaOffer' ||
+                          ref.kind == 'proposal' &&
+                              message.type == ChatMessageType.text))
+                    _ContextLine(ref: ref, onTap: () => onOpenRef(ref))
+                  else if (ref != null)
+                    ChatObject(chatRef: ref, me: me),
+                  if (media != null && message.type == ChatMessageType.image)
+                    _ChatImage(media: media),
+                  if (media != null && message.type == ChatMessageType.voice)
+                    _ChatVoice(media: media),
+                  if (message.text.isNotEmpty)
+                    Text(message.text, style: theme.textTheme.bodyLarge),
+                ],
+                const SizedBox(height: 2),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (at != null)
+                      Text(
+                        '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                        ),
+                      ),
+                    if (mine) ...<Widget>[
+                      const SizedBox(width: 3),
+                      Icon(
+                        message.pending
+                            ? Icons.schedule_rounded
+                            : read
+                            ? Icons.done_all_rounded
+                            : Icons.done_rounded,
+                        size: 13,
+                        color: read
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
+  }
+
+  static Future<void> _messageMenu(
+    BuildContext context,
+    ChatMessage message,
+  ) async {
+    final String? choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              leading: const Icon(Icons.copy_rounded),
+              title: const Text('העתקה'),
+              onTap: () => Navigator.of(context).pop('copy'),
+            ),
+            ListTile(
+              leading: const FaIcon(FontAwesomeIcons.whatsapp),
+              title: const Text('שליחה ב־WhatsApp'),
+              onTap: () => Navigator.of(context).pop('whatsapp'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted || choice == null) return;
+    if (choice == 'copy') {
+      await CopyableText.copy(context, message.text);
+    } else if (choice == 'whatsapp') {
+      final OverlayState? notices = AppNotice.capture(context);
+      final bool ok = await WhatsAppUtils.shareText(message.text);
+      if (!ok) {
+        AppNotice.showOn(notices, 'לא הצלחנו לפתוח את WhatsApp', isError: true);
+      }
+    }
   }
 }
 

@@ -38,7 +38,6 @@ import 'package:shadchan/screens/friends_with_cards_screen.dart';
 import 'package:shadchan/screens/monthly_stats_screen.dart';
 import 'package:shadchan/screens/new_ideas_screen.dart';
 import 'package:shadchan/screens/privacy_policy_screen.dart';
-import 'package:shadchan/screens/reminders_screen.dart';
 import 'package:shadchan/screens/entry_route_screen.dart';
 import 'package:shadchan/screens/person_extended_edit_screen.dart';
 import 'package:shadchan/screens/personal_invite_screen.dart';
@@ -545,6 +544,7 @@ abstract final class AppRouter {
                         initialRef: extra is ChatRef ? extra : null,
                         otherName: state.uri.queryParameters['name'],
                         contextIdeaId: state.uri.queryParameters['idea'],
+                        focusMessageId: state.uri.queryParameters['m'],
                       );
                     },
                   ),
@@ -1087,12 +1087,10 @@ abstract final class AppRouter {
           ),
         ],
       ),
-      GoRoute(
-        path: '/reminders',
-        builder: (BuildContext context, GoRouterState state) {
-          return const RemindersScreen();
-        },
-      ),
+      // The notifications page is gone (2026-11-29): only chat messages are
+      // pushed, and everything else is shown where it belongs. An old link or
+      // a push from an older server lands on בית, where "מה חדש אצלי" is.
+      GoRoute(path: '/reminders', redirect: (_, _) => '/home'),
       // "דביר אישר גישה לכרטיס שלו" — a notice about one friend's card opens
       // that friend's profile in the database: by the card link, else by the
       // number the owner approved with. Wait for a fresh authorized local

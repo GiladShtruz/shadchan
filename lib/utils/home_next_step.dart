@@ -290,9 +290,9 @@ abstract final class HomeNextSteps {
           text: n == 1
               ? 'יש עדכון אחד שמחכה לך'
               : 'יש לך $n בקשות ועדכונים שמחכים לך',
-          actionLabel: 'להתראות',
+          actionLabel: 'למה חדש',
           action: NextStepAction.route,
-          route: '/reminders',
+          route: '/home',
         ),
       );
     }

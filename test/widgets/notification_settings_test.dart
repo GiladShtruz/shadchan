@@ -30,34 +30,28 @@ void main() {
     ),
   );
 
-  testWidgets('one switch per kind of notification, all on to begin with', (
+  testWidgets('one switch: chat messages, on to begin with', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(wrap(const SettingsNotificationsScreen()));
+    expect(find.byType(SwitchListTile), findsOneWidget);
+    expect(find.text(NotificationCategory.chats.label), findsOneWidget);
     for (final NotificationCategory c in NotificationCategory.values) {
-      await tester.scrollUntilVisible(find.text(c.label), 100);
-      expect(find.text(c.label), findsOneWidget);
+      if (c == NotificationCategory.chats) continue;
+      expect(find.text(c.label), findsNothing, reason: c.name);
     }
     expect(
-      tester
-          .widgetList<SwitchListTile>(find.byType(SwitchListTile))
-          .every((SwitchListTile t) => t.value),
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
       isTrue,
     );
-    await tester.scrollUntilVisible(
-      find.text(NotificationCategory.newMatchmakers.label),
-      -100,
-    );
-    await tester.tap(find.text(NotificationCategory.newMatchmakers.label));
+    await tester.tap(find.text(NotificationCategory.chats.label));
     await tester.pump();
     expect(
-      NotificationPreferences.instance.wants(
-        NotificationCategory.newMatchmakers,
-      ),
+      NotificationPreferences.instance.wants(NotificationCategory.chats),
       isFalse,
     );
     NotificationPreferences.instance.set(
-      NotificationCategory.newMatchmakers,
+      NotificationCategory.chats,
       enabled: true,
     );
   });

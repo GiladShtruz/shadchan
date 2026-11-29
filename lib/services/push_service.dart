@@ -20,8 +20,7 @@ abstract final class PushService {
   static bool _started = false;
   static String? _token;
 
-  /// This device can receive pushes — the condition for leaving reminders to
-  /// the server (`NotificationService.serverDelivers`).
+  /// This device can receive pushes.
   static bool get hasToken => _token != null;
   static final List<StreamSubscription<Object?>> _subscriptions =
       <StreamSubscription<Object?>>[];
@@ -99,7 +98,8 @@ abstract final class PushService {
     final String? route = routeOf(message.data);
     if (kind == 'chatMessage' &&
         ChatService.openChatId != null &&
-        route == '/chats/${ChatService.openChatId}') {
+        route != null &&
+        Uri.parse(route).path == '/chats/${ChatService.openChatId}') {
       return;
     }
     NotificationService.onForegroundNotice?.call(
@@ -155,8 +155,6 @@ abstract final class PushService {
     _subscriptions.clear();
     final String? token = _token;
     _token = null;
-    // No pushes here any more: this phone reminds by itself again.
-    NotificationService.serverDelivers = false;
     _started = false;
     if (token == null) {
       return;

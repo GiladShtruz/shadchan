@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shadchan/widgets/copyable_text.dart';
 import 'package:shadchan/screens/chats_screen.dart';
 import 'package:shadchan/services/chat_service.dart';
 import 'package:shadchan/widgets/app_glyphs.dart';
@@ -131,7 +132,7 @@ class _MatchmakerProfileScreenState extends State<MatchmakerProfileScreen> {
             ],
             if ((profile?.about ?? '').isNotEmpty) ...<Widget>[
               const SizedBox(height: 14),
-              Text(
+              CopyableText(
                 profile!.about,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -468,7 +469,7 @@ class _SharesCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 2),
-            Text(
+            CopyableText(
               shares[i].text,
               style: theme.textTheme.bodyMedium?.copyWith(
                 height: 1.4,

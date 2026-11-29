@@ -17,7 +17,6 @@ import 'package:shadchan/models/person_event.dart';
 import 'package:shadchan/models/person_note.dart';
 import 'package:shadchan/services/voice_note_store.dart';
 import 'package:shadchan/services/home_board_store.dart';
-import 'package:shadchan/services/notification_service.dart';
 import 'package:shadchan/services/recent_activity_store.dart';
 import 'package:shadchan/utils/person_reminders.dart';
 import 'package:shadchan/utils/phone_utils.dart';
@@ -736,7 +735,6 @@ class PersonRepository extends ChangeNotifier {
   /// somebody who is no longer in the database would arrive on the next
   /// matchmaker's phone with a name they have never heard.
   Future<void> clearAll() async {
-    await NotificationService.cancelBirthdayNotifications();
     for (final String id in _box.keys.cast<String>().toList()) {
       await PersonReminders.clear(id);
     }
@@ -1233,48 +1231,11 @@ class PersonRepository extends ChangeNotifier {
     return a.firstName.toLowerCase().compareTo(b.firstName.toLowerCase());
   }
 
-  Future<void> _refreshBirthdayNotifications() async {
-    await NotificationService.cancelBirthdayNotifications();
-  }
+  void _refreshBirthdayNotificationsInBackground() {}
 
-  void _refreshBirthdayNotificationsInBackground() {
-    unawaited(_refreshBirthdayNotifications());
-  }
-
-  /// Hands the current set of "check on them again" reminders to the
-  /// notification service, so the matchmaker gets a push on the day instead of
-  /// having to remember to open the reminders panel. Reminders for people who
-  /// no longer exist are skipped.
-  Future<void> _refreshPersonReminders() async {
-    final List<PersonReminderNotification> reminders =
-        <PersonReminderNotification>[];
-    for (final MapEntry<String, DateTime> entry
-        in PersonReminders.all().entries) {
-      final Person? person = getById(entry.key);
-      if (person == null) {
-        continue;
-      }
-      final String name = person.fullName.trim();
-      reminders.add(
-        PersonReminderNotification(
-          name: name.isEmpty ? 'מישהו מהמאגר' : name,
-          date: entry.value,
-          personId: person.id,
-          note: PersonReminders.noteFor(person.id),
-        ),
-      );
-    }
-
-    await NotificationService.schedulePersonReminders(reminders);
-  }
-
-  /// Reschedules this phone's friend reminders — see
-  /// `MatchRepository.refreshReminderNotifications`.
-  void refreshReminderNotifications() => _refreshPersonRemindersInBackground();
-
-  void _refreshPersonRemindersInBackground() {
-    unawaited(_refreshPersonReminders());
-  }
+  /// Friend reminders are no longer handed to the phone's tray (2026-11-29);
+  /// they live in the app (the home action list).
+  void _refreshPersonRemindersInBackground() {}
 
   /// Feeds the home screen's "הפעולות האחרונות שלך" strip. Recorded here
   /// rather than at the call sites so every path that really changes a person

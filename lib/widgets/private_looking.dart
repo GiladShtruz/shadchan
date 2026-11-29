@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:shadchan/widgets/copyable_text.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
@@ -138,7 +139,7 @@ class PrivateLookingBlock extends StatelessWidget {
                 if (text.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: Text(text),
+                    child: CopyableText(text),
                   ),
                 if (audio != null)
                   PrivateAudioPlayer(

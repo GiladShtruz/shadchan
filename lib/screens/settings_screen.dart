@@ -146,7 +146,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SettingsRow(
                   icon: Icons.notifications_none_rounded,
                   title: 'התראות',
-                  subtitle: 'בחירה אילו סוגי התראות לקבל',
+                  subtitle: 'הודעות חדשות בצ׳אט',
                   onTap: () => context.push('/profile/notifications'),
                 ),
                 SettingsRow(

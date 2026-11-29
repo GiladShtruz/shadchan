@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shadchan/widgets/branch_gate.dart';
+import 'package:shadchan/services/shared_ideas.dart';
+import 'package:shadchan/services/idea_attention.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:shadchan/utils/app_tokens.dart';
@@ -19,9 +22,6 @@ import 'package:shadchan/utils/dating_check_in.dart';
 import 'package:shadchan/utils/home_config.dart';
 import 'package:shadchan/utils/enums.dart';
 import 'package:shadchan/utils/match_stage.dart';
-import 'package:shadchan/utils/reminder_alerts.dart';
-import 'package:shadchan/services/reminder_log.dart';
-import 'package:shadchan/services/home_board_store.dart';
 import 'package:shadchan/utils/search_navigation.dart';
 import 'package:shadchan/widgets/add_fab.dart';
 import 'package:shadchan/widgets/app_notice.dart';
@@ -100,28 +100,63 @@ class _MatchesScreenState extends State<MatchesScreen> {
   _ClosedTab _closedTab = _ClosedTab.rejected;
   bool _promptedShare = false;
 
-  /// Ideas swiped off the top this session. Held here as well as on disk so
-  /// the swiped card leaves the block on the very next frame — a `Dismissible`
-  /// still in the tree after its dismissal is an error.
-  final Map<String, DateTime?> _takenOffTop = <String, DateTime?>{};
+  /// Ideas opened on this visit stay where they were until the next visit:
+  /// a card must not jump out from under the reader the moment it is
+  /// touched. The next time the page is entered they are back in place.
+  final Set<String> _keptOnTop = <String>{};
 
-  Future<void> _takeOffTop(MatchIdea match) async {
+  /// Whether the tab was on screen at the last check — a change to true is a
+  /// new visit.
+  bool _wasActive = false;
+
+  /// Swiping a lifted idea aside: back to its place, with an undo.
+  void _takeOffTop(AttentionItem item) {
     final OverlayState? notices = AppNotice.capture(context);
-    final DateTime? reminder = match.reminderDate;
-    setState(() => _takenOffTop[match.id] = reminder);
-    await ReminderAlerts.takeOffTop(match.id, reminder);
+    final String? previous = IdeaAttention.handled[item.match.id];
+    IdeaAttention.markOpened(item.match.id, item.key);
+    setState(() => _keptOnTop.remove(item.match.id));
     AppNotice.showOn(
       notices,
       'הרעיון חזר למקומו ברשימה',
       atBottom: true,
       actionLabel: 'ביטול',
-      onAction: () async {
-        await ReminderAlerts.putBackOnTop(match.id);
-        if (mounted) {
-          setState(() => _takenOffTop.remove(match.id));
-        }
-      },
+      onAction: () => IdeaAttention.restore(item.match.id, previous),
     );
+  }
+
+  /// Opening an idea (its comparison, its actions, a link to it) deals with
+  /// whatever lifted it — on every phone of the account.
+  void _markOpened(MatchIdea match) {
+    final MatchRepository matches = context.read<MatchRepository>();
+    for (final AttentionItem item in IdeaAttention.of(
+      matches,
+      keepOnTop: _keptOnTop,
+    )) {
+      if (item.match.id == match.id) {
+        _keptOnTop.add(match.id);
+        IdeaAttention.markOpened(match.id, item.key);
+        return;
+      }
+    }
+  }
+
+  void _onAttention() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool active = BranchActive.of(context);
+    if (active && !_wasActive) {
+      // A visit: the tab's dot goes (after this frame — the bar listens),
+      // and what was opened on the last visit goes back in place.
+      _keptOnTop.clear();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) IdeaAttention.markSectionSeen();
+      });
+    }
+    _wasActive = active;
   }
 
   /// Which proposals have their action panel open right now.
@@ -182,7 +217,8 @@ class _MatchesScreenState extends State<MatchesScreen> {
     _searchController.addListener(_handleSearchChanged);
     _listScroll.addListener(_handleScroll);
     BackInterceptor.add(_handleBack);
-    ReminderLog.instance.addListener(_onReminderLog);
+    IdeaAttention.revision.addListener(_onAttention);
+    SharedIdeas.revision.addListener(_onAttention);
     _category = widget.initialShowArchived
         ? MatchCategory.closed
         : _categoryFor(widget.initialStatuses);
@@ -230,7 +266,10 @@ class _MatchesScreenState extends State<MatchesScreen> {
     } else {
       _category = MatchCategory.all;
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToFocus(0));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _markOpened(match);
+      _scrollToFocus(0);
+    });
   }
 
   /// The cards are built lazily, so a card further down has no context until
@@ -268,7 +307,8 @@ class _MatchesScreenState extends State<MatchesScreen> {
   @override
   void dispose() {
     BackInterceptor.remove(_handleBack);
-    ReminderLog.instance.removeListener(_onReminderLog);
+    IdeaAttention.revision.removeListener(_onAttention);
+    SharedIdeas.revision.removeListener(_onAttention);
     _closeActions.dispose();
     _searchController
       ..removeListener(_handleSearchChanged)
@@ -435,9 +475,9 @@ class _MatchesScreenState extends State<MatchesScreen> {
       population,
       personRepository,
     );
-    final List<MatchIdea> dueReminders = searching
-        ? const <MatchIdea>[]
-        : _dueReminders(matchRepository.getAll());
+    final List<AttentionItem> dueReminders = searching
+        ? const <AttentionItem>[]
+        : IdeaAttention.of(matchRepository, keepOnTop: _keptOnTop);
 
     // Reached by following a link to one proposal, this screen is a pushed page
     // rather than the tab — so the start edge has to carry the way back, and
@@ -528,7 +568,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
   Widget _buildBody(
     ThemeData theme,
     Map<MatchCategory, List<MatchIdea>> groups,
-    List<MatchIdea> dueReminders,
+    List<AttentionItem> dueReminders,
     PersonRepository personRepository, {
     required bool searching,
   }) {
@@ -760,48 +800,6 @@ class _MatchesScreenState extends State<MatchesScreen> {
     return groups;
   }
 
-  /// Proposals whose reminder date has arrived. A reminder set for the future
-  /// is not one of them.
-  /// A reminder read on the notifications page (or opened from "הלוח שלי")
-  /// puts its idea back in its place: the list redraws when the log changes.
-  void _onReminderLog() {
-    if (mounted) setState(() {});
-  }
-
-  /// The ideas lifted to the top of הכל: an active reminder that has come due
-  /// and is still waiting for the matchmaker.
-  ///
-  /// **Lifted only until it is dealt with.** Handled — the reminder moved on
-  /// ("טופל", a new date) or was cleared, or the idea closed — or read, on the
-  /// notifications page or from "הלוח שלי", and the idea goes back to its
-  /// ordinary place by its last update. Swiping it aside does the same by
-  /// hand. The next reminder that comes due lifts it again.
-  List<MatchIdea> _dueReminders(List<MatchIdea> matches) {
-    final DateTime today = DateTime.now();
-    final DateTime endOfToday = DateTime(
-      today.year,
-      today.month,
-      today.day,
-      23,
-      59,
-      59,
-    );
-
-    final List<MatchIdea> due = matches.where((MatchIdea match) {
-      final DateTime? date = match.reminderDate;
-      return date != null &&
-          !date.isAfter(endOfToday) &&
-          !match.status.isArchived &&
-          _takenOffTop[match.id] != date &&
-          !ReminderAlerts.isTakenOffTop(match.id, date) &&
-          !ReminderLog.instance.isRead(HomeItemKind.idea, match.id, date);
-    }).toList();
-    due.sort(
-      (MatchIdea a, MatchIdea b) => a.reminderDate!.compareTo(b.reminderDate!),
-    );
-    return due;
-  }
-
   // --- Lists --------------------------------------------------------------
 
   /// The list under the pinned category row, as slivers.
@@ -812,7 +810,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
   List<Widget> _categorySlivers(
     ThemeData theme,
     Map<MatchCategory, List<MatchIdea>> groups,
-    List<MatchIdea> dueReminders,
+    List<AttentionItem> dueReminders,
     PersonRepository personRepository, {
     required bool searching,
   }) {
@@ -835,7 +833,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
     // screen, which reads as a bug every time and makes the list longer than
     // the work in it.
     final Set<String> remindedIds = showReminders
-        ? <String>{for (final MatchIdea match in dueReminders) match.id}
+        ? <String>{for (final AttentionItem item in dueReminders) item.match.id}
         : const <String>{};
     final List<MatchIdea> matches = showReminders
         ? groups[_category]!
@@ -886,16 +884,22 @@ class _MatchesScreenState extends State<MatchesScreen> {
         sliver: SliverList.list(
           children: <Widget>[
             if (showReminders) ...<Widget>[
-              _RemindersHeader(count: dueReminders.length),
+              _AttentionHeader(count: dueReminders.length),
               // A sideways swipe takes one off the top and back to its own
               // place in the list below. The idea and its reminder are left
               // exactly as they were.
-              for (final MatchIdea match in dueReminders)
+              for (final AttentionItem item in dueReminders)
                 Dismissible(
-                  key: ValueKey<String>('lifted-${match.id}'),
+                  key: ValueKey<String>('lifted-${item.match.id}'),
                   background: const _OffTopBackground(),
-                  onDismissed: (_) => _takeOffTop(match),
-                  child: _card(match, personRepository, isDueReminder: true),
+                  onDismissed: (_) => _takeOffTop(item),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      _AttentionReason(item: item),
+                      _card(item.match, personRepository, isDueReminder: true),
+                    ],
+                  ),
                 ),
               const SizedBox(height: 8),
               Text(
@@ -1031,7 +1035,10 @@ class _MatchesScreenState extends State<MatchesScreen> {
       female: female,
       compact: false,
       highlighted: isDueReminder || match.id == widget.focusMatchId,
-      onActionsOpenChanged: (bool open) => _handleCardActions(match.id, open),
+      onActionsOpenChanged: (bool open) {
+        if (open) _markOpened(match);
+        _handleCardActions(match.id, open);
+      },
       closeActions: _closeActions,
       onLongPress: () => _confirmDelete(match, female, male),
       // Only computed for a couple who are actually out — every other card
@@ -1077,7 +1084,10 @@ class _MatchesScreenState extends State<MatchesScreen> {
       // of its own, which existed to hold the actions that now live on the card
       // itself — so what is actually left to want from a proposal is to read
       // the two people side by side and decide.
-      onTap: () => _compare(female, male),
+      onTap: () {
+        _markOpened(match);
+        _compare(female, male);
+      },
       onOpenPersonWhatsApp: (Person person) =>
           _openWhatsApp(person, identical(person, male) ? female : male),
       onCompletePersonCard: (Person person) =>
@@ -1553,54 +1563,76 @@ class _OffTopBackground extends StatelessWidget {
   }
 }
 
-class _RemindersHeader extends StatelessWidget {
-  const _RemindersHeader({required this.count});
+/// Over the ideas lifted to the head of the list: how many are waiting.
+class _AttentionHeader extends StatelessWidget {
+  const _AttentionHeader({required this.count});
 
   final int count;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.secondary.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: theme.colorScheme.secondary.withValues(alpha: 0.25),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Icon(
-                  Icons.notifications_active_outlined,
-                  size: 18,
-                  color: theme.colorScheme.secondary,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'ביקשת שנזכיר לך ($count)',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: context.tokens.badge,
+              shape: BoxShape.circle,
             ),
-            const SizedBox(height: 2),
-            Text(
-              'הגיע הזמן לבדוק מה קורה עם הרעיונות האלה',
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              count == 1 ? 'רעיון אחד מחכה לך' : '$count רעיונות מחכים לך',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The small line over a lifted idea saying why it is up here — "רעיון חדש
+/// משותף עם יונתן", "הגיע הזמן לבדוק מה קורה". It goes, with the idea's place
+/// at the top, once the idea is opened.
+class _AttentionReason extends StatelessWidget {
+  const _AttentionReason({required this.item});
+
+  final AttentionItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final IconData icon = switch (item.kind) {
+      AttentionKind.recheck => Icons.schedule_rounded,
+      AttentionKind.shared => Icons.handshake_outlined,
+      AttentionKind.reopened => Icons.replay_rounded,
+    };
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(6, 2, 6, 4),
+      child: Row(
+        children: <Widget>[
+          Icon(icon, size: 15, color: context.tokens.ctaAccent),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              item.reason,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w700,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

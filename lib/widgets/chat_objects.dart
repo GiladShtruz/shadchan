@@ -14,6 +14,7 @@ import 'package:shadchan/services/matchmaker_network.dart';
 import 'package:shadchan/services/offline_guard.dart';
 import 'package:shadchan/services/shared_ideas.dart';
 import 'package:shadchan/utils/app_colors.dart';
+import 'package:shadchan/utils/app_navigation.dart';
 import 'package:shadchan/utils/enums.dart';
 import 'package:shadchan/widgets/app_notice.dart';
 import 'package:shadchan/widgets/person_avatar.dart';
@@ -299,7 +300,11 @@ class _ProposalObject extends StatelessWidget {
         final bool canOpen =
             p != null && p.status == IdeaProposalStatus.approved;
         return _ObjectFrame(
-          onTap: p == null
+          // Once the idea is open on both phones, the message leads to the
+          // idea itself in הרעיונות שלי — the same idea_id on both sides.
+          onTap: link != null
+              ? () => AppNavigation.open(context, '/matches/${link.matchId}')
+              : p == null
               ? null
               : () => ProposalScreen.showSheet(context, chatRef.id),
           child: Column(

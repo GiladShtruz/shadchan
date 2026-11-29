@@ -280,24 +280,10 @@ Future<void> _startNotifications() async {
     NotificationPreferences.onChanged = (List<String> muted) {
       unawaited(PersonalCardService.saveNotificationMutes(muted));
       ReminderLog.instance.touch();
-      final BuildContext? context = _navigatorContext;
-      if (context != null) {
-        try {
-          context.read<MatchRepository>().refreshReminderNotifications();
-          context.read<PersonRepository>().refreshReminderNotifications();
-        } on ProviderNotFoundException {
-          // No repositories in a harness.
-        }
-      }
     };
     await NotificationService.initialize();
 
     await NotificationService.requestPermissions();
-
-    // Pushed a week out on every launch, so it can only ever reach someone who
-    // has not opened the app in that time.
-    await NotificationService.scheduleReturnInvitation();
-    await NotificationService.cancelBirthdayNotifications();
   } on Object catch (error, stackTrace) {
     debugPrint('Notification startup failed: $error\n$stackTrace');
   }

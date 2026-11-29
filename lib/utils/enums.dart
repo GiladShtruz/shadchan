@@ -100,6 +100,25 @@ enum ReligiousLevel {
         return 'אחר';
     }
   }
+
+  /// The style as said of a woman — "דתייה לאומית", "חילונית". Used where
+  /// the person *sought* is a woman ("מחפש דתייה לאומית"); every other place
+  /// keeps [displayName].
+  String get feminineName => switch (this) {
+    ReligiousLevel.datlashi => 'דתל״שית',
+    ReligiousLevel.masorti => 'מסורתית',
+    ReligiousLevel.datiOpen => 'דתייה פתוחה',
+    ReligiousLevel.datiLeumi => 'דתייה לאומית',
+    ReligiousLevel.datiLeumiTorani => 'דתייה לאומית תורנית',
+    ReligiousLevel.chardal => 'חרד״לית',
+    ReligiousLevel.datiLite => 'דתייה לייט',
+    ReligiousLevel.chabad => 'חב״דניקית',
+    ReligiousLevel.harediModern => 'חרדית מודרנית',
+    ReligiousLevel.hasid => 'חסידה',
+    ReligiousLevel.haredi => 'חרדית',
+    ReligiousLevel.hiloni => 'חילונית',
+    ReligiousLevel.other => 'אחר',
+  };
 }
 
 /// The one list of religious styles every matchmaker and every card owner

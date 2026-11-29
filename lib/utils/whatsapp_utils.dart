@@ -142,6 +142,22 @@ abstract final class WhatsAppUtils {
     );
   }
 
+  /// Hands [text] to WhatsApp with no chat chosen: WhatsApp asks whom to
+  /// send it to, and nothing is sent until the person presses send. Used by
+  /// "שליחה ב־WhatsApp" on a chat message.
+  static Future<bool> shareText(String text) async {
+    final String body = text.trim();
+    if (body.isEmpty) return false;
+    try {
+      return await launchUrl(
+        Uri.https('wa.me', '/', <String, String>{'text': body}),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Opens a chat with [rawPhone] with [text] already typed in the composer.
   /// Nothing is sent until the person presses send.
   static Future<bool> openChatWithText(String? rawPhone, String text) async {

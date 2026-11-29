@@ -3,9 +3,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
-import 'package:shadchan/utils/app_tokens.dart';
+import 'package:shadchan/providers/match_repository.dart';
 import 'package:shadchan/providers/user_profile_provider.dart';
 import 'package:shadchan/services/chat_service.dart';
+import 'package:shadchan/services/idea_attention.dart';
+import 'package:shadchan/services/shared_ideas.dart';
+import 'package:shadchan/utils/app_tokens.dart';
 import 'package:shadchan/widgets/app_glyphs.dart';
 
 /// The one bottom bar of the app.
@@ -130,7 +133,11 @@ class ShellBottomBar extends StatelessWidget {
       ),
       if (matchmaker) ...<Widget>[
         item(3, const Icon(Icons.group_outlined), const Icon(Icons.group)),
-        item(4, const IdeaBulbIcon(), const IdeaBulbIcon(filled: true)),
+        item(
+          4,
+          const _IdeasIcon(filled: false),
+          const _IdeasIcon(filled: true),
+        ),
       ] else
         item(
           3,
@@ -178,6 +185,47 @@ class ShellBottomBar extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The ideas tab's bulb, with a small dot — **never a number** — while
+/// something happened among the ideas since the page was last entered: an
+/// idea shared by another matchmaker, a reminder that came due, an idea back
+/// from waiting ([IdeaAttention]). Entering the page takes the dot away on
+/// every phone of the account; the ideas themselves stay at the head of the
+/// list until each is opened.
+class _IdeasIcon extends StatelessWidget {
+  const _IdeasIcon({required this.filled});
+
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    MatchRepository? repository;
+    try {
+      repository = Provider.of<MatchRepository>(context);
+    } on ProviderNotFoundException {
+      repository = null;
+    }
+    final Widget bulb = IdeaBulbIcon(filled: filled);
+    if (repository == null) return bulb;
+    final MatchRepository repo = repository;
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[
+        IdeaAttention.revision,
+        SharedIdeas.revision,
+      ]),
+      builder: (BuildContext context, _) {
+        final bool dot = IdeaAttention.tabDot(IdeaAttention.of(repo));
+        return Badge(
+          key: const ValueKey<String>('ideas-tab-dot'),
+          isLabelVisible: dot,
+          smallSize: 8,
+          backgroundColor: context.tokens.badge,
+          child: bulb,
+        );
+      },
     );
   }
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:shadchan/utils/looking_for.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:shadchan/utils/app_tokens.dart';
@@ -933,16 +934,7 @@ class _PartnerCardBodyState extends State<_PartnerCardBody> {
       if (p.heightCm != null) '${p.heightCm} ס״מ',
       if (p.maritalStatus != null) p.maritalStatus!.filterLabel,
     ];
-    final List<String> looking = <String>[
-      if (p.preferredMinAge != null || p.preferredMaxAge != null)
-        'גיל ${p.preferredMinAge ?? ''}–${p.preferredMaxAge ?? ''}',
-      if (p.preferredReligiousLevels.isNotEmpty)
-        p.preferredReligiousLevels
-            .map((ReligiousLevel l) => l.displayName)
-            .join(', '),
-      if (p.preferredRegions.isNotEmpty)
-        p.preferredRegions.map((Region r) => r.displayName).join(', '),
-    ];
+    final List<String> looking = LookingFor.lines(p);
     final double ratio = MediaQuery.devicePixelRatioOf(context);
     final double width = MediaQuery.sizeOf(context).width;
     return ListView(
@@ -1021,7 +1013,7 @@ class _PartnerCardBodyState extends State<_PartnerCardBody> {
         if (looking.isNotEmpty) ...<Widget>[
           const SizedBox(height: 12),
           Text(
-            p.gender == Gender.female ? 'מה היא מחפשת' : 'מה הוא מחפש',
+            LookingFor.heading(p.gender),
             style: theme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w800,
             ),

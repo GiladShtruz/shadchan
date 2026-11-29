@@ -7,6 +7,9 @@ import 'dart:io';
 import 'package:shadchan/dialogs/person_card_viewer.dart';
 
 import 'package:flutter/material.dart';
+import 'package:shadchan/services/workspace_store.dart';
+import 'package:shadchan/widgets/app_glyphs.dart';
+import 'package:shadchan/widgets/app_celebration.dart';
 import 'package:shadchan/utils/personal_nav.dart';
 import 'package:provider/provider.dart';
 import 'package:shadchan/models/person.dart';
@@ -61,10 +64,12 @@ class _PersonalCardProfileSectionState
       final bool? sure = await showDialog<bool>(
         context: context,
         builder: (BuildContext dialogContext) => AlertDialog(
-          title: const Text('מזל טוב!'),
+          title: const Text('מזל טוב! לסמן שהתארסת?'),
           content: const Text(
-            'לסמן את הסטטוס שלך כ"מזל טוב"? השדכנים שיש להם גישה לכרטיס '
-            'שלך יראו את העדכון.',
+            'הכרטיס שלך יירד מההתאמות ומהמאגרים הפעילים של השדכנים שלך, '
+            'ולא ייפתחו עבורך רעיונות חדשים. השדכנים שלך יראו את הבשורה '
+            'ב„מה חדש אצלי”. שום דבר לא נמחק — הרעיונות, הצ׳אטים וההיסטוריה '
+            'נשמרים.',
           ),
           actions: <Widget>[
             TextButton(
@@ -73,7 +78,7 @@ class _PersonalCardProfileSectionState
             ),
             FilledButton(
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('כן, לעדכן'),
+              child: const Text('מזל טוב, התארסתי'),
             ),
           ],
         ),
@@ -85,6 +90,23 @@ class _PersonalCardProfileSectionState
     setState(() => _savingStatus = true);
     try {
       await PersonalAreaService.updateStatus(context, status);
+      if (!mounted) return;
+      final PersonalCardProvider cards = context.read<PersonalCardProvider>();
+      if (status == ProfileStatus.mazelTov &&
+          cards.card?.profileStatus == ProfileStatus.mazelTov) {
+        AppCelebration.show(
+          context,
+          headline: 'מזל טוב!',
+          message: 'שתזכו לבנות בית נאמן בישראל',
+          glyph: AppGlyph.ring,
+        );
+        // Somebody who also matchmakes keeps the app — without the single's
+        // side on the home and in the bar from now on. A user who is only a
+        // single keeps their card (an account is never left with neither).
+        if (WorkspaceStore.matchmakerEnabled) {
+          await context.read<UserProfileProvider>().setIsSingle(false);
+        }
+      }
     } finally {
       if (mounted) {
         setState(() => _savingStatus = false);
@@ -134,6 +156,33 @@ class _PersonalCardProfileSectionState
             enabled: !_savingStatus,
             onSelected: (ProfileStatus status) => _setStatus(card, status),
           ),
+          const SizedBox(height: 8),
+          if (card.profileStatus == ProfileStatus.mazelTov)
+            Row(
+              children: <Widget>[
+                const AppGlyphIcon(AppGlyph.ring, size: 18),
+                const SizedBox(width: 6),
+                const Expanded(child: Text('מזל טוב! סימנת שהתארסת')),
+                TextButton(
+                  onPressed: _savingStatus
+                      ? null
+                      : () => _setStatus(card, ProfileStatus.available),
+                  child: const Text('זה היה בטעות'),
+                ),
+              ],
+            )
+          else
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton.icon(
+                key: const ValueKey<String>('mark-engaged'),
+                onPressed: _savingStatus
+                    ? null
+                    : () => _setStatus(card, ProfileStatus.mazelTov),
+                icon: const AppGlyphIcon(AppGlyph.ring, size: 18),
+                label: Text('התארסתי'),
+              ),
+            ),
         ],
         CardStatusTimestamp(ownerUid: context.read<CardAccessProvider>().uid),
         if (!cards.isDeleted)

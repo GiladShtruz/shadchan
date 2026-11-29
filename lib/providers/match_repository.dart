@@ -21,8 +21,6 @@ import 'package:shadchan/utils/dating_history.dart';
 import 'package:shadchan/utils/enums.dart';
 import 'package:shadchan/utils/reminder_alerts.dart';
 import 'package:shadchan/services/dating_status_memory.dart';
-import 'package:shadchan/services/notification_feed.dart';
-import 'package:shadchan/services/notification_service.dart';
 import 'package:shadchan/services/recent_activity_store.dart';
 import 'package:shadchan/services/reminder_log.dart';
 import 'package:uuid/uuid.dart';
@@ -1984,31 +1982,11 @@ class MatchRepository extends ChangeNotifier {
     return b.updatedAt.compareTo(a.updatedAt);
   }
 
-  /// Reschedules this phone's idea reminders — after the server took them
-  /// over or handed them back.
-  void refreshReminderNotifications() => _refreshNotifications();
-
-  void _refreshNotifications() {
-    final List<MatchIdea> allMatches = _matchBox.values.toList();
-    final Person? Function(String)? resolve = resolvePerson;
-    NotificationService.scheduleMatchReminders(
-      allMatches,
-      describe: (MatchIdea match) {
-        final (Person? male, Person? female) = NotificationFeed.boyFirst(
-          resolve?.call(match.personAId),
-          resolve?.call(match.personBId),
-        );
-        final String note = match.reminderNote == defaultReminderNote
-            ? ''
-            : match.reminderNote ?? '';
-        final (String title, String body) = NotificationFeed.ideaReminderText(
-          note,
-          NotificationFeed.pairName(male, female),
-        );
-        return MatchReminderText(title: title, body: body);
-      },
-    );
-  }
+  /// Idea reminders are no longer handed to the phone's tray (2026-11-29):
+  /// a due reminder raises the ideas tab's dot and lifts the idea to the head
+  /// of הרעיונות שלי instead (`IdeaAttention`). Kept as the one hook every
+  /// write already calls.
+  void _refreshNotifications() {}
 
   /// Feeds the home screen's "הפעולות האחרונות שלך" strip. Recorded here
   /// rather than at the call sites so every path that really changes a

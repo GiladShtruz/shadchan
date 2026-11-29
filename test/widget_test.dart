@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadchan/widgets/home_week_block.dart';
+import 'package:shadchan/services/idea_attention.dart';
 import 'package:shadchan/widgets/shell_bottom_bar.dart';
 import 'package:shadchan/providers/personal_area_provider.dart';
 import 'package:shadchan/services/account_sync_ledger.dart';
@@ -53,12 +54,10 @@ import 'package:shadchan/screens/privacy_overview_screen.dart';
 import 'package:shadchan/screens/profile_screen.dart';
 import 'package:shadchan/services/contacts_import_service.dart';
 import 'package:shadchan/services/home_board_store.dart';
-import 'package:shadchan/services/reminder_log.dart';
 import 'package:shadchan/dialogs/app_menu.dart';
 import 'package:shadchan/screens/person_detail_screen.dart';
 import 'package:shadchan/services/workspace_store.dart';
 import 'package:shadchan/utils/app_router.dart';
-import 'package:shadchan/widgets/reminders_bell_button.dart';
 import 'package:shadchan/widgets/search_results_panel.dart';
 
 void main() {
@@ -998,7 +997,7 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('Notifications: read on opening the page, then off the board', (
+  testWidgets('No bell: a notice is neither a bell nor an action row', (
     WidgetTester tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 900));
@@ -1042,35 +1041,16 @@ void main() {
     ]);
     await tester.pump();
 
-    // A notice is the bell's, not one of "הפעולה הבאה שלך".
+    // There is no bell and no notifications page any more (2026-11-29); a
+    // notice is not one of "הפעולה הבאה שלך" either — it belongs to the
+    // places it is about and to "מה חדש אצלי".
+    expect(find.byTooltip('התראות'), findsNothing);
     expect(find.text('דני לוי לא אישר גישה'), findsNothing);
-
-    // The bell opens the notifications; opening them is reading them.
-    await tester.tap(find.byTooltip('התראות').first);
+    expect(inbox.unreadCount, 1);
+    AppRouter.router.go('/reminders');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('דני לוי לא אישר גישה'), findsOneWidget);
-    expect(inbox.unreadCount, 0);
-    // The row that was new keeps its tint for this visit.
-    expect(find.text('סמן הכל כנקרא'), findsOneWidget);
-
-    // The bell opens a sheet over home; closing it lands back on home.
-    await tester.tap(find.byTooltip('סגירה'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('דני לוי לא אישר גישה'), findsNothing);
-
-    // On the page it stays until it is swiped away.
-    await tester.tap(find.byTooltip('התראות').first);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.drag(find.text('דני לוי לא אישר גישה'), const Offset(-500, 0));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-    expect(find.text('דני לוי לא אישר גישה'), findsNothing);
-    expect(find.text('אין התראות'), findsOneWidget);
-    expect(inbox.items, isEmpty);
+    expect(find.byType(HomeScreen), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
   });
 
@@ -1260,92 +1240,114 @@ void main() {
     expect(find.text('בהפסקה'), findsOneWidget);
   });
 
-  testWidgets('A due reminder lifts its idea in הכל until it is read', (
-    WidgetTester tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    addTearDown(ReminderLog.instance.reset);
-    final DateTime now = DateTime.now();
-    final DateTime due = DateTime(now.year, now.month, now.day);
-    final List<Person> people = <Person>[
-      _testPerson(
-        id: 'lift-a',
-        firstName: 'מורם',
-        lastName: 'אחד',
-        gender: Gender.male,
-        age: 27,
-        now: now,
-      ),
-      _testPerson(
-        id: 'lift-b',
-        firstName: 'מורמת',
-        lastName: 'אחת',
-        gender: Gender.female,
-        age: 25,
-        now: now,
-      ),
-      _testPerson(
-        id: 'plain-a',
-        firstName: 'רגיל',
-        lastName: 'אחד',
-        gender: Gender.male,
-        age: 28,
-        now: now,
-      ),
-      _testPerson(
-        id: 'plain-b',
-        firstName: 'רגילה',
-        lastName: 'אחת',
-        gender: Gender.female,
-        age: 26,
-        now: now,
-      ),
-    ];
-    await tester.runAsync(() async {
-      await Hive.box<Person>('people').putAll(<String, Person>{
-        for (final Person person in people) person.id: person,
+  testWidgets(
+    'A due reminder lifts its idea with its reason until it is opened',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      IdeaAttention.resetForTest();
+      addTearDown(() async {
+        await Hive.box<dynamic>('settings').delete(IdeaAttention.handledKey);
+        await Hive.box<dynamic>('settings').delete(IdeaAttention.seenKey);
+        IdeaAttention.resetForTest();
       });
-      await Hive.box<MatchIdea>('matches').putAll(<String, MatchIdea>{
-        'lifted': _testMatch(
-          id: 'lifted',
-          personAId: 'lift-a',
-          personBId: 'lift-b',
-          now: now.subtract(const Duration(days: 10)),
-          reminderDate: due,
-        ),
-        'plain': _testMatch(
-          id: 'plain',
-          personAId: 'plain-a',
-          personBId: 'plain-b',
+      final DateTime now = DateTime.now();
+      final DateTime due = DateTime(now.year, now.month, now.day);
+      final List<Person> people = <Person>[
+        _testPerson(
+          id: 'lift-a',
+          firstName: 'מורם',
+          lastName: 'אחד',
+          gender: Gender.male,
+          age: 27,
           now: now,
         ),
+        _testPerson(
+          id: 'lift-b',
+          firstName: 'מורמת',
+          lastName: 'אחת',
+          gender: Gender.female,
+          age: 25,
+          now: now,
+        ),
+        _testPerson(
+          id: 'plain-a',
+          firstName: 'רגיל',
+          lastName: 'אחד',
+          gender: Gender.male,
+          age: 28,
+          now: now,
+        ),
+        _testPerson(
+          id: 'plain-b',
+          firstName: 'רגילה',
+          lastName: 'אחת',
+          gender: Gender.female,
+          age: 26,
+          now: now,
+        ),
+      ];
+      await tester.runAsync(() async {
+        await Hive.box<Person>('people').putAll(<String, Person>{
+          for (final Person person in people) person.id: person,
+        });
+        await Hive.box<MatchIdea>('matches').putAll(<String, MatchIdea>{
+          'lifted': _testMatch(
+            id: 'lifted',
+            personAId: 'lift-a',
+            personBId: 'lift-b',
+            now: now.subtract(const Duration(days: 10)),
+            reminderDate: due,
+          ),
+          'plain': _testMatch(
+            id: 'plain',
+            personAId: 'plain-a',
+            personBId: 'plain-b',
+            now: now,
+          ),
+        });
       });
-    });
 
-    await tester.pumpWidget(_buildTestApp());
-    await tester.pump();
-    AppRouter.router.go('/matches');
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpWidget(_buildTestApp());
+      await tester.pump();
+      AppRouter.router.go('/matches');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.text('ביקשת שנזכיר לך (1)'), findsOneWidget);
-    // Lifted above the newer idea, which would otherwise lead.
-    expect(
-      tester.getTopLeft(find.text('מורם אחד')).dy,
-      lessThan(tester.getTopLeft(find.text('רגיל אחד')).dy),
-    );
+      expect(find.text('רעיון אחד מחכה לך'), findsOneWidget);
+      // Why it is up here, in words — never "reminder triggered".
+      expect(find.text('הגיע הזמן לבדוק מה קורה'), findsOneWidget);
+      // Lifted above the newer idea, which would otherwise lead.
+      expect(
+        tester.getTopLeft(find.text('מורם אחד')).dy,
+        lessThan(tester.getTopLeft(find.text('רגיל אחד')).dy),
+      );
+      // Entering the page took the tab's dot away; the idea stays lifted.
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(IdeaAttention.sectionSeenAt, isNotNull);
+      expect(
+        IdeaAttention.tabDot(
+          IdeaAttention.of(
+            tester.element(find.byType(ShellBottomBar)).read<MatchRepository>(),
+          ),
+        ),
+        isFalse,
+      );
 
-    // Read on the notifications page: back in its own place.
-    ReminderLog.instance.markReadFor(HomeItemKind.idea, 'lifted', due);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('ביקשת שנזכיר לך (1)'), findsNothing);
-    expect(
-      tester.getTopLeft(find.text('מורם אחד')).dy,
-      greaterThan(tester.getTopLeft(find.text('רגיל אחד')).dy),
-    );
-  });
+      // Opened (here: on another phone of the account) — back in its place.
+      IdeaAttention.markOpened(
+        'lifted',
+        'idea_recheck:lifted:${due.millisecondsSinceEpoch}',
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('רעיון אחד מחכה לך'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('מורם אחד')).dy,
+        greaterThan(tester.getTopLeft(find.text('רגיל אחד')).dy),
+      );
+    },
+  );
 
   testWidgets('Ideas default to all live states and celebrate dating couples', (
     WidgetTester tester,
@@ -2669,16 +2671,16 @@ void main() {
     await tester.pumpWidget(_buildTestApp());
     await tester.pumpAndSettle();
 
-    // The bell, the "+" and the overflow dots — the group is one widget now
-    // (`ShadchanTabActions`), which is what makes "the same three" true rather
-    // than merely intended.
+    // The "+" and the overflow dots — the group is one widget
+    // (`ShadchanTabActions`). There is no bell anywhere since 2026-11-29.
     for (final String tab in <String>['/home', '/people', '/matches']) {
       AppRouter.router.go(tab);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
       expect(find.byType(ShadchanTabActions), findsOneWidget, reason: tab);
-      expect(find.byType(RemindersBellButton), findsOneWidget, reason: tab);
+      expect(find.byIcon(Icons.notifications_none_rounded), findsNothing);
+      expect(find.byTooltip('התראות'), findsNothing, reason: tab);
       expect(find.byType(AppMenuButton), findsOneWidget, reason: tab);
       // The home bar stays unchanged; its main add action lives in the body.
       if (tab == '/home') {
@@ -2698,6 +2700,16 @@ void main() {
       await tester.pumpAndSettle();
 
       final Finder hub = find.byType(HomeAddHub);
+      // Right under the greeting, above every other block of the page.
+      expect(
+        tester.getTopLeft(hub).dy,
+        lessThan(tester.getTopLeft(find.byType(HomeWeekBlock)).dy),
+      );
+      expect(
+        tester.getTopLeft(hub).dy,
+        greaterThan(tester.getTopLeft(find.byType(HomeGreeting)).dy),
+      );
+      expect(hub, findsOneWidget);
       expect(find.text('הוספת חברים'), findsOneWidget);
       expect(find.text('הוספת רעיון'), findsOneWidget);
       expect(find.byTooltip('הוספת חברים או רעיון'), findsNothing);
@@ -2716,6 +2728,19 @@ void main() {
         greaterThanOrEqualTo(
           tester.getBottomLeft(find.byType(ShadchanAppBar)).dy - 1,
         ),
+      );
+      // One component, never a second copy beside it.
+      expect(hub, findsOneWidget);
+      // And back up: the band returns to its place under the greeting.
+      await tester.drag(
+        find.byType(CustomScrollView).first,
+        const Offset(0, 900),
+      );
+      await tester.pumpAndSettle();
+      expect(hub, findsOneWidget);
+      expect(
+        tester.getTopLeft(hub).dy,
+        lessThan(tester.getTopLeft(find.byType(HomeWeekBlock)).dy),
       );
       expect(tester.takeException(), isNull);
     },

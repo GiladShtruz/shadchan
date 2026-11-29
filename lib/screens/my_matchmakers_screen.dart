@@ -1,6 +1,5 @@
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shadchan/utils/app_tokens.dart';
-import 'package:shadchan/widgets/reminders_bell_button.dart';
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -68,7 +67,6 @@ class MyMatchmakersPage extends StatelessWidget {
         automaticallyImplyLeading: !asTab,
         titleSpacing: asTab ? 20 : null,
         title: const Text('השדכנים שלי'),
-        actions: const <Widget>[RemindersBellButton()],
       ),
       body: SafeArea(
         // Hiding a friend changes a setting, not a provider: listen to it

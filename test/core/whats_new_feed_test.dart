@@ -111,4 +111,112 @@ void main() {
       );
     });
   });
+
+  group('priority, new and labels (2026-11-29)', () {
+    final DateTime now = DateTime(2026, 11, 29, 12);
+    WhatsNewEvent e(
+      String key,
+      WhatsNewKind kind, {
+      WhatsNewSide side = WhatsNewSide.matchmaker,
+      int hoursAgo = 1,
+      bool isNew = false,
+    }) => WhatsNewEvent(
+      key: key,
+      kind: kind,
+      side: side,
+      text: key,
+      at: now.subtract(Duration(hours: hoursAgo)),
+      isNew: isNew,
+    );
+
+    test('new first, then by importance, then newest', () {
+      final List<WhatsNewEvent> feed = WhatsNewFeed.build(
+        <WhatsNewEvent>[
+          e('joined', WhatsNewKind.friendJoined, hoursAgo: 1, isNew: true),
+          e(
+            'offer',
+            WhatsNewKind.singleIdea,
+            side: WhatsNewSide.personal,
+            hoursAgo: 9,
+            isNew: true,
+          ),
+          e('proposal', WhatsNewKind.proposal, hoursAgo: 5, isNew: true),
+          e(
+            'seenOffer',
+            WhatsNewKind.singleIdea,
+            side: WhatsNewSide.personal,
+            hoursAgo: 2,
+          ),
+          e('access', WhatsNewKind.accessApproved, hoursAgo: 3, isNew: true),
+        ],
+        single: true,
+        matchmaker: true,
+        now: now,
+      );
+      expect(feed.map((WhatsNewEvent x) => x.key), <String>[
+        'offer',
+        'proposal',
+        'access',
+        'joined',
+        'seenOffer',
+      ]);
+    });
+
+    test('an idea for me is never shown to a matchmaker who is not single', () {
+      final List<WhatsNewEvent> feed = WhatsNewFeed.build(
+        <WhatsNewEvent>[
+          e('offer', WhatsNewKind.singleIdea, side: WhatsNewSide.personal),
+          e('proposal', WhatsNewKind.proposal),
+        ],
+        single: false,
+        matchmaker: true,
+        now: now,
+      );
+      expect(feed.map((WhatsNewEvent x) => x.key), <String>['proposal']);
+    });
+
+    test('labels only for somebody who is both, and only one-sided events', () {
+      final WhatsNewEvent mine = e(
+        'p',
+        WhatsNewKind.request,
+        side: WhatsNewSide.personal,
+      );
+      final WhatsNewEvent work = e('m', WhatsNewKind.proposal);
+      final WhatsNewEvent both = e(
+        'b',
+        WhatsNewKind.matchmakerJoined,
+        side: WhatsNewSide.both,
+      );
+      expect(
+        WhatsNewFeed.labelOf(mine, single: true, matchmaker: true),
+        'בשבילך',
+      );
+      expect(
+        WhatsNewFeed.labelOf(work, single: true, matchmaker: true),
+        'בשידוכים שלך',
+      );
+      expect(
+        WhatsNewFeed.labelOf(both, single: true, matchmaker: true),
+        isNull,
+      );
+      expect(
+        WhatsNewFeed.labelOf(work, single: false, matchmaker: true),
+        isNull,
+      );
+    });
+
+    test('one line per key stays new if either source says so', () {
+      final List<WhatsNewEvent> feed = WhatsNewFeed.build(
+        <WhatsNewEvent>[
+          e('k', WhatsNewKind.accessApproved, hoursAgo: 2, isNew: true),
+          e('k', WhatsNewKind.accessApproved, hoursAgo: 1),
+        ],
+        single: false,
+        matchmaker: true,
+        now: now,
+      );
+      expect(feed, hasLength(1));
+      expect(feed.single.isNew, isTrue);
+    });
+  });
 }

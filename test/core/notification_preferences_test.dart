@@ -50,18 +50,21 @@ void main() {
       );
     });
 
-    test('everything is on until switched off, and the choice is kept', () {
+    test('only the chat switch means anything; an old mute is read as on', () {
       final NotificationPreferences prefs = NotificationPreferences.instance;
-      expect(prefs.wantsKind('cardCreated'), isTrue);
+      expect(prefs.wantsKind('chatMessage'), isTrue);
       final List<List<String>> published = <List<String>>[];
       NotificationPreferences.onChanged = published.add;
+      prefs.set(NotificationCategory.chats, enabled: false);
+      expect(prefs.wantsKind('chatMessage'), isFalse);
+      expect(published.single, <String>['chats']);
+      // A category an older version switched off no longer hides anything:
+      // nothing but a chat message is a notification now.
       prefs.set(NotificationCategory.cardFriends, enabled: false);
-      expect(prefs.wantsKind('cardCreated'), isFalse);
-      expect(prefs.wantsKind('cardUpdated'), isFalse);
-      expect(prefs.wantsKind('accessRequest'), isTrue);
-      expect(published.single, <String>['cardFriends']);
-      prefs.set(NotificationCategory.cardFriends, enabled: true);
       expect(prefs.wantsKind('cardCreated'), isTrue);
+      prefs.set(NotificationCategory.cardFriends, enabled: true);
+      prefs.set(NotificationCategory.chats, enabled: true);
+      expect(prefs.wantsKind('chatMessage'), isTrue);
       NotificationPreferences.onChanged = null;
     });
   });

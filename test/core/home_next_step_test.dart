@@ -92,7 +92,7 @@ void main() {
       ),
     ).first;
     expect(many.text, 'יש לך 4 בקשות ועדכונים שמחכים לך');
-    expect(many.route, '/reminders');
+    expect(many.route, '/home');
   });
 
   test('no idea this week says so', () {

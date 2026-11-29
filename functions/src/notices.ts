@@ -1,5 +1,4 @@
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
-import { getMessaging } from 'firebase-admin/messaging';
 import { isActiveCard } from './card_activity';
 export type Gender = 'male' | 'female' | 'unknown';
 
@@ -20,29 +19,6 @@ export function g(template: string, gender: Gender | undefined): string {
     gender === 'female' ? female : male,
   );
 }
-
-/**
- * The notices worth a push to the phone: the personal card's own events. The
- * rest (a decline, a wedding, a birthday, a status report) wait quietly on the
- * notifications page. Reminders are pushed by `sendReminders` (reminders.ts).
- */
-const PUSHED_KINDS = new Set([
-  'cardCreated',
-  'accessApproved',
-  'accessRequest',
-  'friendJoined',
-  'cardUpdated',
-  'personalNews',
-  'adminAlert',
-  // Matchmakers who know each other ("שדכנים שאני מכיר").
-  'matchmakerJoined',
-  'shareRequest',
-  'shareOpened',
-  'shareStopped',
-  // The network between connected matchmakers: only the single's own
-  // question is pushed — offers and answers wait in the chat.
-  'shareOnwardRequest',
-]);
 
 /**
  * The switch a notice kind sits under in the app's notification settings —
@@ -96,7 +72,12 @@ export function mutes(
   return Array.isArray(muted) && muted.includes(categoryOf(kind));
 }
 
-/** Writes the inbox row and pushes to every device of [uid]. */
+/**
+ * Writes the inbox row — the activity event behind "מה חדש אצלי" and the
+ * app's badges. **It pushes nothing** (2026-11-29): only a chat message
+ * reaches a phone (`onChatMessageCreated`). [push] is kept so the callers'
+ * signatures stay as they are, and is ignored.
+ */
 export async function notify(
   uid: string,
   notice: Notice,
@@ -181,72 +162,9 @@ export async function notify(
     return message;
   });
   if (!written) return;
-  notice = written;
 
-  if (!push || !PUSHED_KINDS.has(notice.kind)) {
-    return;
-  }
-  const recipients = paired ? (membership!.get('members') as string[]) : [uid];
-  const tokenDocs = await Promise.all(
-    recipients.map((id) => db.doc(`fcmTokens/${id}`).get()),
-  );
-  // A member who switched this kind off in the settings gets the inbox row
-  // (hidden by the app) and no push.
-  const tokens: string[] = [
-    ...new Set(
-      tokenDocs
-        .filter((d) => !mutes(d, notice.kind))
-        .flatMap((d) => d.get('tokens') ?? []),
-    ),
-  ];
-  if (tokens.length === 0) {
-    return;
-  }
-  // The icon's number while the app is closed: the server's unread notices.
-  // The app puts it right (reminders included) the next time it is open.
-  let unread = 1;
-  try {
-    const counted = await inbox.where('read', '==', false).count().get();
-    unread = Math.max(1, counted.data().count);
-  } catch (error) {
-    console.warn('notify: unread count failed', error);
-  }
-  const response = await getMessaging().sendEachForMulticast({
-    tokens,
-    notification: {
-      title: notice.title,
-      body: [...notice.body].slice(0, 180).join(''),
-    },
-    data: {
-      kind: notice.kind,
-      route: notice.route,
-      ownerUid: notice.ownerUid ?? '',
-      ownerPhoneHash: notice.ownerPhoneHash ?? '',
-      // A tapped push marks its own row read.
-      inboxId: paired ? `couple:${row.id}` : row.id,
-    },
-    android: {
-      notification: { channelId: 'personal_card', notificationCount: unread },
-    },
-    apns: { payload: { aps: { sound: 'default', badge: unread } } },
-  });
-  // Tokens the service says are gone are taken off the list, so a phone that
-  // was reset stops costing a failed send on every notice.
-  const dead: string[] = [];
-  response.responses.forEach((r, i) => {
-    const code = r.error?.code ?? '';
-    if (
-      code === 'messaging/registration-token-not-registered' ||
-      code === 'messaging/invalid-registration-token'
-    ) {
-      dead.push(tokens[i]);
-    }
-  });
-  if (dead.length > 0) {
-    await Promise.all(
-      tokenDocs
-        .filter((d) => d.exists)
-        .map((d) => d.ref.update({ tokens: FieldValue.arrayRemove(...dead) })),
-    );
-  }
+  // Nothing but a chat message reaches a phone (2026-11-29): a notice is an
+  // activity event the app shows where it belongs and in "מה חדש אצלי".
+  void push;
+
 }
