@@ -6,6 +6,7 @@ import {
   proposalNotice,
   proposalEvents,
   chatPreview,
+  chatPushRoute,
   communityExposed,
   directChatId,
   sideEvent,
@@ -140,4 +141,11 @@ test('a conversation from the community: one id per pair, only somebody shown', 
   assert.equal(communityExposed(undefined), false);
   assert.equal(communityExposed({ hidden: true }), false);
   assert.equal(communityExposed({ hidden: false, name: 'x' }), true);
+});
+
+test('a chat push opens the conversation, and an offer or a card at the message', () => {
+  assert.equal(chatPushRoute('a_b', 'm1', 'text'), '/chats/a_b');
+  assert.equal(chatPushRoute('a_b', 'm1', 'voice'), '/chats/a_b');
+  assert.equal(chatPushRoute('a_b', 'm1', 'ideaOffer'), '/chats/a_b?m=m1');
+  assert.equal(chatPushRoute('a_b', 'm 2', 'card'), '/chats/a_b?m=m%202');
 });
