@@ -510,16 +510,19 @@ class _PersonFormScreenState extends State<PersonFormScreen> {
                   const SizedBox(height: 4),
                   Row(
                     children: <Widget>[
-                      TextButton.icon(
-                        onPressed: _pickBirthDate,
-                        icon: const Icon(
-                          Icons.calendar_today_outlined,
-                          size: 18,
-                        ),
-                        label: Text(
-                          _birthDate == null
-                              ? 'תאריך לידה (לא חובה)'
-                              : 'תאריך לידה: ${_birthDate!.day}.${_birthDate!.month}.${_birthDate!.year}',
+                      Flexible(
+                        child: TextButton.icon(
+                          onPressed: _pickBirthDate,
+                          icon: const Icon(
+                            Icons.calendar_today_outlined,
+                            size: 18,
+                          ),
+                          label: Text(
+                            _birthDate == null
+                                ? 'תאריך לידה (לא חובה)'
+                                : 'תאריך לידה: ${_birthDate!.day}.${_birthDate!.month}.${_birthDate!.year}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
                       if (_birthDate != null)
