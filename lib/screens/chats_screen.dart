@@ -1062,20 +1062,37 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _focusDone = false;
   String? _focused;
   Future<void> _focusLinkedMessage() async {
-    final String? id = widget.focusMessageId;
-    if (_focusDone || id == null || id.isEmpty) return;
-    bool has() => _messages.messages.any((ChatMessage m) => m.id == id);
+    final String? asked = widget.focusMessageId;
+    if (_focusDone || asked == null || asked.isEmpty) return;
     if (_messages.messages.isEmpty) return;
     _focusDone = true;
-    for (int i = 0; i < 6 && !has() && _messages.hasMore; i++) {
+    // `last:<type>` — the newest message of that type ("מה חדש אצלי" knows a
+    // conversation's last line, not its id).
+    String? resolve() {
+      if (!asked.startsWith('last:')) {
+        return _messages.messages.any((ChatMessage m) => m.id == asked)
+            ? asked
+            : null;
+      }
+      final String type = asked.substring(5);
+      for (final ChatMessage m in _messages.messages.reversed) {
+        if (m.type.name == type) return m.id;
+      }
+      return null;
+    }
+
+    String? id = resolve();
+    for (int i = 0; i < 6 && id == null && _messages.hasMore; i++) {
       await _messages.loadOlder();
       if (!mounted) return;
+      id = resolve();
     }
-    if (!has()) return;
-    _keys.putIfAbsent(id, GlobalKey.new);
+    if (id == null) return;
+    final String found = id;
+    _keys.putIfAbsent(found, GlobalKey.new);
     setState(() {
-      _focused = id;
-      _hits = <String>[id];
+      _focused = found;
+      _hits = <String>[found];
       _hit = 0;
     });
     await WidgetsBinding.instance.endOfFrame;

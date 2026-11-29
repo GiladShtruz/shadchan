@@ -9,10 +9,13 @@
 /// side; somebody who is both gets one mixed feed — never "כרווק" beside
 /// "כשדכן".
 ///
-/// **Not a second notifications page.** The bell keeps everything; the feed
-/// shows only what gives a sense of things moving — recent ([freshFor]),
-/// meaningful, one line each, newest first — and nothing technical (a sync,
-/// an app open, an update). Pure, so the rules are tested.
+/// **Not a notifications page** — there is none any more (2026-11-29). The
+/// feed shows what gives a sense of things moving — recent ([freshFor]),
+/// meaningful, one line each — and nothing technical (a sync, an app open, an
+/// ordinary chat line). What is new to the user since their last visit
+/// ([WhatsNewEvent.isNew]) comes first, by [WhatsNewFeed.priorityOf] and then
+/// newest first; what they already saw stays below it, so it reads as a feed
+/// rather than an unread list. Pure, so the rules are tested.
 library;
 
 /// Whose life an event is part of.
@@ -59,6 +62,17 @@ enum WhatsNewKind {
   /// An idea a matchmaker offered me / an idea between matchmakers approved.
   idea,
 
+  /// **An idea for me, as a single** — a matchmaker sent "יש לי רעיון
+  /// בשבילך" in the chat. Drawn larger than every other line.
+  singleIdea,
+
+  /// A matchmaker proposed an idea between their friend and mine, waiting
+  /// for my decision (before it is approved it is not an idea of mine).
+  proposal,
+
+  /// A proposal became a shared idea of mine ("נוצר רעיון משותף חדש").
+  sharedIdea,
+
   /// My card has not been looked at in a while.
   review,
 }
@@ -76,6 +90,8 @@ class WhatsNewEvent {
     this.uid,
     this.secondPersonId,
     this.payload,
+    this.isNew = false,
+    this.detail,
   });
 
   /// Stable identity: two sources telling the same thing keep one line.
@@ -99,6 +115,29 @@ class WhatsNewEvent {
 
   /// Anything else the screen needs to open it (an inbox item, a news id).
   final Object? payload;
+
+  /// Not yet seen by the user — drawn on a soft ground with a dot and "חדש".
+  final bool isNew;
+
+  /// A second line, for the few events that need one ("יונתן שלח לך הצעה").
+  final String? detail;
+
+  WhatsNewEvent asNew(bool value) => value == isNew
+      ? this
+      : WhatsNewEvent(
+          key: key,
+          kind: kind,
+          side: side,
+          text: text,
+          at: at,
+          route: route,
+          personId: personId,
+          uid: uid,
+          secondPersonId: secondPersonId,
+          payload: payload,
+          isNew: value,
+          detail: detail,
+        );
 
   bool visibleTo({required bool single, required bool matchmaker}) =>
       switch (side) {
@@ -125,6 +164,7 @@ abstract final class WhatsNewFeed {
     'cardCreated': WhatsNewSide.matchmaker,
     'accessApproved': WhatsNewSide.matchmaker,
     'shareOpened': WhatsNewSide.matchmaker,
+    'ideaProposal': WhatsNewSide.matchmaker,
     'ideaProposalApproved': WhatsNewSide.matchmaker,
     'mazelTov': WhatsNewSide.matchmaker,
     'accessRequest': WhatsNewSide.personal,
@@ -138,13 +178,54 @@ abstract final class WhatsNewFeed {
     'cardCreated' => WhatsNewKind.friendAddedCard,
     'accessApproved' => WhatsNewKind.accessApproved,
     'shareOpened' => WhatsNewKind.shareOpened,
-    'ideaProposalApproved' => WhatsNewKind.idea,
+    'ideaProposal' => WhatsNewKind.proposal,
+    'ideaProposalApproved' => WhatsNewKind.sharedIdea,
     'mazelTov' => WhatsNewKind.coupleEngaged,
     'accessRequest' || 'shareOnwardRequest' => WhatsNewKind.request,
     'friendJoined' => WhatsNewKind.friendJoined,
     'personalNews' => WhatsNewKind.news,
     _ => WhatsNewKind.news,
   };
+
+  /// The order of importance, 1 first:
+  /// 1. an idea for me as a single; 2. a proposal waiting for my decision as
+  /// a matchmaker; 3. anything else waiting for an answer from me; 4. a new
+  /// access or share; 5. an idea moving; 6. friends and matchmakers who
+  /// joined; 7. everything else.
+  static int priorityOf(WhatsNewKind kind) => switch (kind) {
+    WhatsNewKind.singleIdea => 1,
+    WhatsNewKind.proposal => 2,
+    WhatsNewKind.request => 3,
+    WhatsNewKind.accessApproved || WhatsNewKind.shareOpened => 4,
+    WhatsNewKind.sharedIdea ||
+    WhatsNewKind.idea ||
+    WhatsNewKind.coupleDating ||
+    WhatsNewKind.coupleEngaged ||
+    WhatsNewKind.ideasOpened ||
+    WhatsNewKind.message => 5,
+    WhatsNewKind.matchmakerJoined ||
+    WhatsNewKind.friendJoined ||
+    WhatsNewKind.friendAddedCard => 6,
+    WhatsNewKind.cardUpdated || WhatsNewKind.news || WhatsNewKind.review => 7,
+  };
+
+  /// The small label that says which side of the user an event is about —
+  /// only for somebody who is both, and only when the event belongs to one
+  /// side: "בשבילך" (my own card) or "בשידוכים שלך" (my matchmaking).
+  static String? labelOf(
+    WhatsNewEvent e, {
+    required bool single,
+    required bool matchmaker,
+  }) {
+    if (!single || !matchmaker) return null;
+    // An idea for me is unmistakable on its own; so is a couple of mine.
+    if (e.kind == WhatsNewKind.singleIdea) return null;
+    return switch (e.side) {
+      WhatsNewSide.personal => 'בשבילך',
+      WhatsNewSide.matchmaker => 'בשידוכים שלך',
+      WhatsNewSide.both => null,
+    };
+  }
 
   /// "פתחת היום 3 רעיונות" / "פתחת השבוע 8 רעיונות" — one line for the
   /// ideas opened lately, null when there were none. [opened] are the
@@ -207,10 +288,16 @@ abstract final class WhatsNewFeed {
       if (e.at.isAfter(at.add(const Duration(minutes: 5)))) continue;
       if (at.difference(e.at) > freshFor) continue;
       final WhatsNewEvent? known = byKey[e.key];
-      if (known == null || e.at.isAfter(known.at)) byKey[e.key] = e;
+      if (known == null || e.at.isAfter(known.at)) {
+        // Two sources of one line: new if either says so.
+        byKey[e.key] = e.asNew(e.isNew || (known?.isNew ?? false));
+      }
     }
     final List<WhatsNewEvent> list = byKey.values.toList()
       ..sort((WhatsNewEvent a, WhatsNewEvent b) {
+        if (a.isNew != b.isNew) return a.isNew ? -1 : 1;
+        final int byRank = priorityOf(a.kind).compareTo(priorityOf(b.kind));
+        if (byRank != 0) return byRank;
         final int byTime = b.at.compareTo(a.at);
         return byTime != 0 ? byTime : a.key.compareTo(b.key);
       });
